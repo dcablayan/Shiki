@@ -95,6 +95,45 @@ function htmlDocument(title, width, height, body) {
     .promo.small h1 { font-size: 30px; }
     .promo.small p { font-size: 15px; max-width: 250px; }
     .promo.small .content { padding: 26px; gap: 18px; }
+    .promo.marquee:before {
+      content: ""; position: absolute; width: 520px; height: 520px; left: -210px; top: -280px;
+      border-radius: 50%; background: rgba(117, 213, 189, .08);
+    }
+    .promo.marquee:after { width: 640px; height: 640px; right: -220px; bottom: -390px; }
+    .promo.marquee .content { padding: 46px 62px; gap: 58px; align-items: stretch; }
+    .brand-block { width: 570px; display: flex; flex-direction: column; justify-content: center; }
+    .brand-lockup { display: flex; align-items: center; gap: 18px; margin-bottom: 20px; }
+    .brand-name { font-size: 30px; line-height: 1; font-weight: 780; letter-spacing: -.02em; }
+    .version-badge {
+      margin-left: 2px; padding: 7px 11px; border: 1px solid rgba(255, 247, 233, .24);
+      border-radius: 999px; background: rgba(255, 255, 255, .08); color: #c9efe6;
+      font-size: 13px; line-height: 1; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    }
+    .promo.marquee h1 { font-size: 51px; line-height: 1.02; letter-spacing: -.035em; }
+    .promo.marquee .lead { margin-top: 18px; max-width: 560px; font-size: 19px; line-height: 1.42; color: #d7e8e4; }
+    .feature-line { display: flex; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
+    .feature {
+      padding: 7px 10px; border-radius: 8px; background: rgba(117, 213, 189, .1);
+      color: #c9efe6; font-size: 13px; font-weight: 650;
+    }
+    .provider-board {
+      flex: 1; min-width: 0; padding: 24px 26px 22px; border: 1px solid rgba(255, 255, 255, .14);
+      border-radius: 24px; background: rgba(8, 29, 34, .58); box-shadow: 0 24px 70px rgba(0, 0, 0, .2);
+      display: flex; flex-direction: column; justify-content: center;
+    }
+    .provider-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px; }
+    .provider-heading strong { font-size: 17px; letter-spacing: -.01em; }
+    .provider-heading span { color: #8fdfcc; font-size: 13px; font-weight: 700; }
+    .provider-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .provider-chip {
+      height: 42px; display: flex; align-items: center; gap: 10px; padding: 0 13px;
+      border: 1px solid rgba(255, 255, 255, .1); border-radius: 11px;
+      background: rgba(255, 255, 255, .065); color: #f8f4e9; font-size: 14px; font-weight: 650;
+    }
+    .provider-dot { width: 9px; height: 9px; border-radius: 50%; background: #75d5bd; box-shadow: 0 0 0 4px rgba(117, 213, 189, .1); }
+    .provider-chip:nth-child(3n+2) .provider-dot { background: #d3ad58; box-shadow: 0 0 0 4px rgba(211, 173, 88, .1); }
+    .provider-chip:nth-child(3n) .provider-dot { background: #85aeea; box-shadow: 0 0 0 4px rgba(133, 174, 234, .1); }
+    .provider-note { margin-top: 15px; color: #9fb9b5; font-size: 12px; }
   </style>
 </head>
 <body>${body}</body>
@@ -132,7 +171,9 @@ function shikiPreviewDocument(title, state, options = {}) {
   </script>`;
 
   return shikiIndex
-    .replace(/<title>.*?<\/title>/, `<title>${title}</title>`)
+    .replace(/<title[^>]*>.*?<\/title>/, `<title>${title}</title>`)
+    .replace(/<script src="provider-adapters\.js[^"]*"><\/script>/, `<script src="../../provider-adapters.js?v=1"></script>`)
+    .replace(/<script src="i18n\.js[^"]*"><\/script>/, `<script src="../../i18n.js?v=1"></script>`)
     .replace(/<script src="skin\.js[^"]*"><\/script>/, `<script src="../../skin.js?v=22"></script>\n  ${previewScript}`);
 }
 
@@ -197,11 +238,22 @@ const referenceImage = `data:image/svg+xml,${encodeURIComponent(`
 </svg>`)}`;
 
 const screenshotTwo = shikiPreviewDocument("Shiki screenshot compose", {
-  provider: "Claude",
+  provider: "Kimi",
   conversation: conversations[2],
   conversations,
   activeConversationId: "image-prompts",
-  model: { id: "sonnet-4.6", label: "Sonnet 4.6" },
+  model: { id: "kimi-k2.6", label: "Kimi K2.6" },
+  capabilities: {
+    provider: "Kimi",
+    scanned: true,
+    modelSelector: true,
+    effortSelector: true,
+    models: ["Kimi K2.6"],
+    efforts: ["Instant", "Thinking", "Agent", "Agent Swarm"],
+    toggles: ["Web search"],
+    voiceAvailable: true,
+    plan: { label: "Free", confidence: "medium", source: "capabilities" }
+  },
   richFormatting: true,
   imageControl: "composer",
   historyHasMore: false,
@@ -236,15 +288,36 @@ const smallPromo = htmlDocument("Shiki small promo", 440, 280, `
 <div class="promo small">
   <div class="content">
     <span class="mark">${hatMark(92)}</span>
-    <div><h1>Shiki</h1><p>AI chats in a focused Docs-style workspace.</p></div>
+    <div><h1>Shiki</h1><p>14 AI chats. One multilingual document workspace.</p></div>
   </div>
 </div>`);
 
 const marqueePromo = htmlDocument("Shiki marquee promo", 1400, 560, `
-<div class="promo">
+<div class="promo marquee">
   <div class="content">
-    <span class="mark">${hatMark(176)}</span>
-    <div><h1>Shiki Docs Style</h1><p>Turn supported AI chats into a calm document workspace with rich formatting, image support, and local organization.</p></div>
+    <section class="brand-block">
+      <div class="brand-lockup">
+        <span class="mark">${hatMark(90)}</span>
+        <span class="brand-name">Shiki Docs Style</span>
+        <span class="version-badge">Version 1.5</span>
+      </div>
+      <h1>14 AI chats.<br>One document workspace.</h1>
+      <p class="lead">Current models, reasoning, voice, images, and multilingual controls in a clean Docs-style experience.</p>
+      <div class="feature-line">
+        <span class="feature">Plan-aware</span>
+        <span class="feature">Model-aware</span>
+        <span class="feature">9 languages</span>
+      </div>
+    </section>
+    <section class="provider-board">
+      <div class="provider-heading"><strong>Supported AI chats</strong><span>14 providers</span></div>
+      <div class="provider-grid">
+        ${["ChatGPT", "Claude", "Gemini", "Grok", "DeepSeek", "Copilot", "Perplexity", "Meta AI", "Character.AI", "Poe", "Pi", "Le Chat", "Qwen", "Kimi"]
+          .map((provider) => `<div class="provider-chip"><span class="provider-dot"></span>${provider}</div>`)
+          .join("")}
+      </div>
+      <div class="provider-note">Uses your existing provider accounts and available controls.</div>
+    </section>
   </div>
 </div>`);
 
@@ -260,7 +333,12 @@ const pages = [
   ["marquee-promo-1400x560", 1400, 560, marqueePromo]
 ];
 
-for (const [name, width, height, html] of pages) {
+const requestedNames = new Set(process.argv.slice(2));
+const selectedPages = requestedNames.size
+  ? pages.filter(([name]) => requestedNames.has(name))
+  : pages;
+
+for (const [name, width, height, html] of selectedPages) {
   const htmlPath = join(sourceDir, `${name}.html`);
   const pngPath = join(outDir, `${name}.png`);
   writeFileSync(htmlPath, html);
@@ -275,6 +353,8 @@ for (const [name, width, height, html] of pages) {
   ], { stdio: "ignore" });
 }
 
-writeFileSync(join(sourceDir, "shiki-detective-hat-mark.svg"), hatMark(128));
+if (!requestedNames.size || requestedNames.has("shiki-detective-hat-mark")) {
+  writeFileSync(join(sourceDir, "shiki-detective-hat-mark.svg"), hatMark(128));
+}
 
-console.log(`Generated ${pages.length} assets in ${outDir}`);
+console.log(`Generated ${selectedPages.length} asset${selectedPages.length === 1 ? "" : "s"} in ${outDir}`);

@@ -1,0 +1,257 @@
+{
+  "extensionName": {
+    "message": "Shiki Docs Style for AI"
+  },
+  "extensionDescription": {
+    "message": "A multilingual document workspace for 14 leading AI chat providers with capability-aware controls."
+  },
+  "actionTitle": {
+    "message": "Shiki Docs Style"
+  },
+  "commandToggleDescription": {
+    "message": "Toggle the Docs style"
+  },
+  "popupTitle": {
+    "message": "Shiki Docs Style"
+  },
+  "docsStyle": {
+    "message": "Docs style"
+  },
+  "toggle": {
+    "message": "Toggle"
+  },
+  "planControlScan": {
+    "message": "Plan & control scan"
+  },
+  "detect": {
+    "message": "Detect"
+  },
+  "richFormatting": {
+    "message": "Rich formatting"
+  },
+  "on": {
+    "message": "On"
+  },
+  "off": {
+    "message": "Off"
+  },
+  "imageButton": {
+    "message": "Image button"
+  },
+  "composer": {
+    "message": "Composer"
+  },
+  "insert": {
+    "message": "Insert"
+  },
+  "providerPlans": {
+    "message": "Provider plans (14)"
+  },
+  "providerPlanLabel": {
+    "message": "$1 plan"
+  },
+  "openSiteToDetect": {
+    "message": "Open site to detect"
+  },
+  "auto": {
+    "message": "Auto"
+  },
+  "detectedValue": {
+    "message": "Detected: $1"
+  },
+  "profilePicture": {
+    "message": "Profile picture"
+  },
+  "change": {
+    "message": "Change"
+  },
+  "reset": {
+    "message": "Reset"
+  },
+  "readySupportedPages": {
+    "message": "Ready on supported AI pages."
+  },
+  "docsEnabled": {
+    "message": "Docs style enabled."
+  },
+  "docsHidden": {
+    "message": "Docs style hidden."
+  },
+  "openSupportedSite": {
+    "message": "Open a supported AI chat site first."
+  },
+  "detectedProviderPlan": {
+    "message": "Detected $1: $2."
+  },
+  "syncedConversations": {
+    "message": "Synced $1 conversations."
+  },
+  "nothingToSync": {
+    "message": "Nothing to sync on this tab."
+  },
+  "richFormattingOn": {
+    "message": "Rich formatting on."
+  },
+  "richFormattingOff": {
+    "message": "Rich formatting off (plain text)."
+  },
+  "useInsertImages": {
+    "message": "Use Insert menu for images."
+  },
+  "imageButtonComposer": {
+    "message": "Image button in composer."
+  },
+  "providerAutoControls": {
+    "message": "$1 will use detected controls."
+  },
+  "providerFallback": {
+    "message": "$1 fallback set to $2."
+  },
+  "chooseImage": {
+    "message": "Choose an image file."
+  },
+  "imageTooLarge": {
+    "message": "Image too large (max 1 MB)."
+  },
+  "imageReadFailed": {
+    "message": "Could not read that image."
+  },
+  "profileUpdated": {
+    "message": "Profile picture updated."
+  },
+  "profileReset": {
+    "message": "Profile picture reset."
+  },
+  "conversationName": {
+    "message": "Conversation Name"
+  },
+  "workspaceLabel": {
+    "message": "Docs-style AI chat workspace"
+  },
+  "documentMenu": {
+    "message": "Document menu"
+  },
+  "file": {
+    "message": "File"
+  },
+  "edit": {
+    "message": "Edit"
+  },
+  "view": {
+    "message": "View"
+  },
+  "format": {
+    "message": "Format"
+  },
+  "tools": {
+    "message": "Tools"
+  },
+  "extensions": {
+    "message": "Extensions"
+  },
+  "help": {
+    "message": "Help"
+  },
+  "share": {
+    "message": "Share"
+  },
+  "hideDocsStyle": {
+    "message": "Hide Docs style"
+  },
+  "changeProfilePicture": {
+    "message": "Change profile picture"
+  },
+  "documentToolbar": {
+    "message": "Document toolbar"
+  },
+  "search": {
+    "message": "Search"
+  },
+  "undo": {
+    "message": "Undo"
+  },
+  "redo": {
+    "message": "Redo"
+  },
+  "print": {
+    "message": "Print"
+  },
+  "normalText": {
+    "message": "Normal text"
+  },
+  "paragraphStyle": {
+    "message": "Paragraph style"
+  },
+  "font": {
+    "message": "Font"
+  },
+  "newChat": {
+    "message": "New chat"
+  },
+  "selectModel": {
+    "message": "Select model"
+  },
+  "searchChats": {
+    "message": "Search chats"
+  },
+  "conversationSwitcher": {
+    "message": "Conversation switcher"
+  },
+  "switchCurrentConversation": {
+    "message": "Switch to current conversation"
+  },
+  "tabOne": {
+    "message": "Tab 1"
+  },
+  "pin": {
+    "message": "Pin"
+  },
+  "moreOptions": {
+    "message": "More options"
+  },
+  "conversationDocument": {
+    "message": "Conversation document"
+  },
+  "thinking": {
+    "message": "Thinking…"
+  },
+  "addPhoto": {
+    "message": "Add photo"
+  },
+  "message": {
+    "message": "Message"
+  },
+  "typeMessage": {
+    "message": "Type a message, then press Enter to send"
+  },
+  "openProviderVoice": {
+    "message": "Open provider voice mode"
+  },
+  "collapseSidePanel": {
+    "message": "Collapse side panel"
+  },
+  "noReasoningOptions": {
+    "message": "No reasoning options"
+  },
+  "reasoning": {
+    "message": "Reasoning"
+  },
+  "rename": {
+    "message": "Rename"
+  },
+  "renameChat": {
+    "message": "Rename chat"
+  },
+  "unpin": {
+    "message": "Unpin"
+  },
+  "pinned": {
+    "message": "Pinned"
+  },
+  "openProviderVoiceFor": {
+    "message": "Open $1 voice mode"
+  },
+  "voiceUnavailable": {
+    "message": "Voice mode is not available on this account."
+  }
+}

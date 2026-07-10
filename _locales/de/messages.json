@@ -1,0 +1,257 @@
+{
+  "extensionName": {
+    "message": "Shiki Docs-Stil für KI"
+  },
+  "extensionDescription": {
+    "message": "Ein mehrsprachiger Dokumentarbeitsbereich für 14 führende KI-Chat-Anbieter mit funktionsabhängigen Steuerelementen."
+  },
+  "actionTitle": {
+    "message": "Shiki Docs-Stil"
+  },
+  "commandToggleDescription": {
+    "message": "Docs-Stil ein- oder ausblenden"
+  },
+  "popupTitle": {
+    "message": "Shiki Docs-Stil"
+  },
+  "docsStyle": {
+    "message": "Docs-Stil"
+  },
+  "toggle": {
+    "message": "Umschalten"
+  },
+  "planControlScan": {
+    "message": "Tarif- und Steuerelementerkennung"
+  },
+  "detect": {
+    "message": "Erkennen"
+  },
+  "richFormatting": {
+    "message": "Rich-Text-Formatierung"
+  },
+  "on": {
+    "message": "Ein"
+  },
+  "off": {
+    "message": "Aus"
+  },
+  "imageButton": {
+    "message": "Bildschaltfläche"
+  },
+  "composer": {
+    "message": "Eingabefeld"
+  },
+  "insert": {
+    "message": "Einfügen"
+  },
+  "providerPlans": {
+    "message": "Anbietertarife (14)"
+  },
+  "providerPlanLabel": {
+    "message": "$1-Tarif"
+  },
+  "openSiteToDetect": {
+    "message": "Website zur Erkennung öffnen"
+  },
+  "auto": {
+    "message": "Auto"
+  },
+  "detectedValue": {
+    "message": "Erkannt: $1"
+  },
+  "profilePicture": {
+    "message": "Profilbild"
+  },
+  "change": {
+    "message": "Ändern"
+  },
+  "reset": {
+    "message": "Zurücksetzen"
+  },
+  "readySupportedPages": {
+    "message": "Auf unterstützten KI-Seiten bereit."
+  },
+  "docsEnabled": {
+    "message": "Docs-Stil aktiviert."
+  },
+  "docsHidden": {
+    "message": "Docs-Stil ausgeblendet."
+  },
+  "openSupportedSite": {
+    "message": "Öffne zuerst einen unterstützten KI-Chat."
+  },
+  "detectedProviderPlan": {
+    "message": "$1 erkannt: $2."
+  },
+  "syncedConversations": {
+    "message": "$1 Unterhaltungen synchronisiert."
+  },
+  "nothingToSync": {
+    "message": "In diesem Tab gibt es nichts zu synchronisieren."
+  },
+  "richFormattingOn": {
+    "message": "Rich-Text-Formatierung aktiviert."
+  },
+  "richFormattingOff": {
+    "message": "Rich-Text-Formatierung deaktiviert (Nur-Text)."
+  },
+  "useInsertImages": {
+    "message": "Für Bilder das Menü „Einfügen“ verwenden."
+  },
+  "imageButtonComposer": {
+    "message": "Bildschaltfläche im Eingabefeld."
+  },
+  "providerAutoControls": {
+    "message": "$1 verwendet die erkannten Steuerelemente."
+  },
+  "providerFallback": {
+    "message": "$1-Ausweichwert auf $2 gesetzt."
+  },
+  "chooseImage": {
+    "message": "Wähle eine Bilddatei."
+  },
+  "imageTooLarge": {
+    "message": "Bild zu groß (max. 1 MB)."
+  },
+  "imageReadFailed": {
+    "message": "Dieses Bild konnte nicht gelesen werden."
+  },
+  "profileUpdated": {
+    "message": "Profilbild aktualisiert."
+  },
+  "profileReset": {
+    "message": "Profilbild zurückgesetzt."
+  },
+  "conversationName": {
+    "message": "Name der Unterhaltung"
+  },
+  "workspaceLabel": {
+    "message": "KI-Chat-Arbeitsbereich im Docs-Stil"
+  },
+  "documentMenu": {
+    "message": "Dokumentmenü"
+  },
+  "file": {
+    "message": "Datei"
+  },
+  "edit": {
+    "message": "Bearbeiten"
+  },
+  "view": {
+    "message": "Ansicht"
+  },
+  "format": {
+    "message": "Format"
+  },
+  "tools": {
+    "message": "Tools"
+  },
+  "extensions": {
+    "message": "Erweiterungen"
+  },
+  "help": {
+    "message": "Hilfe"
+  },
+  "share": {
+    "message": "Freigeben"
+  },
+  "hideDocsStyle": {
+    "message": "Docs-Stil ausblenden"
+  },
+  "changeProfilePicture": {
+    "message": "Profilbild ändern"
+  },
+  "documentToolbar": {
+    "message": "Dokument-Symbolleiste"
+  },
+  "search": {
+    "message": "Suchen"
+  },
+  "undo": {
+    "message": "Rückgängig"
+  },
+  "redo": {
+    "message": "Wiederholen"
+  },
+  "print": {
+    "message": "Drucken"
+  },
+  "normalText": {
+    "message": "Normaler Text"
+  },
+  "paragraphStyle": {
+    "message": "Absatzstil"
+  },
+  "font": {
+    "message": "Schriftart"
+  },
+  "newChat": {
+    "message": "Neuer Chat"
+  },
+  "selectModel": {
+    "message": "Modell auswählen"
+  },
+  "searchChats": {
+    "message": "Chats durchsuchen"
+  },
+  "conversationSwitcher": {
+    "message": "Unterhaltungswechsler"
+  },
+  "switchCurrentConversation": {
+    "message": "Zur aktuellen Unterhaltung wechseln"
+  },
+  "tabOne": {
+    "message": "Tab 1"
+  },
+  "pin": {
+    "message": "Anheften"
+  },
+  "moreOptions": {
+    "message": "Weitere Optionen"
+  },
+  "conversationDocument": {
+    "message": "Unterhaltungsdokument"
+  },
+  "thinking": {
+    "message": "Denkt nach…"
+  },
+  "addPhoto": {
+    "message": "Foto hinzufügen"
+  },
+  "message": {
+    "message": "Nachricht"
+  },
+  "typeMessage": {
+    "message": "Nachricht eingeben und zum Senden die Eingabetaste drücken"
+  },
+  "openProviderVoice": {
+    "message": "Sprachmodus des Anbieters öffnen"
+  },
+  "collapseSidePanel": {
+    "message": "Seitenleiste einklappen"
+  },
+  "noReasoningOptions": {
+    "message": "Keine Denkoptionen"
+  },
+  "reasoning": {
+    "message": "Denken"
+  },
+  "rename": {
+    "message": "Umbenennen"
+  },
+  "renameChat": {
+    "message": "Chat umbenennen"
+  },
+  "unpin": {
+    "message": "Lösen"
+  },
+  "pinned": {
+    "message": "Angeheftet"
+  },
+  "openProviderVoiceFor": {
+    "message": "$1-Sprachmodus öffnen"
+  },
+  "voiceUnavailable": {
+    "message": "Der Sprachmodus ist für dieses Konto nicht verfügbar."
+  }
+}

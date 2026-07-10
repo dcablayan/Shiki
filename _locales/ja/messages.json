@@ -1,0 +1,257 @@
+{
+  "extensionName": {
+    "message": "Shiki AI Docsスタイル"
+  },
+  "extensionDescription": {
+    "message": "14の主要AIチャットに対応し、利用可能な機能に応じて操作できる多言語ドキュメントワークスペースです。"
+  },
+  "actionTitle": {
+    "message": "Shiki Docsスタイル"
+  },
+  "commandToggleDescription": {
+    "message": "Docsスタイルの表示を切り替える"
+  },
+  "popupTitle": {
+    "message": "Shiki Docsスタイル"
+  },
+  "docsStyle": {
+    "message": "Docsスタイル"
+  },
+  "toggle": {
+    "message": "切り替え"
+  },
+  "planControlScan": {
+    "message": "プランと操作項目を検出"
+  },
+  "detect": {
+    "message": "検出"
+  },
+  "richFormatting": {
+    "message": "リッチ書式"
+  },
+  "on": {
+    "message": "オン"
+  },
+  "off": {
+    "message": "オフ"
+  },
+  "imageButton": {
+    "message": "画像ボタン"
+  },
+  "composer": {
+    "message": "入力欄"
+  },
+  "insert": {
+    "message": "挿入"
+  },
+  "providerPlans": {
+    "message": "プロバイダーのプラン（14）"
+  },
+  "providerPlanLabel": {
+    "message": "$1 のプラン"
+  },
+  "openSiteToDetect": {
+    "message": "サイトを開いて検出"
+  },
+  "auto": {
+    "message": "自動"
+  },
+  "detectedValue": {
+    "message": "検出結果：$1"
+  },
+  "profilePicture": {
+    "message": "プロフィール画像"
+  },
+  "change": {
+    "message": "変更"
+  },
+  "reset": {
+    "message": "リセット"
+  },
+  "readySupportedPages": {
+    "message": "対応するAIページで利用できます。"
+  },
+  "docsEnabled": {
+    "message": "Docsスタイルを有効にしました。"
+  },
+  "docsHidden": {
+    "message": "Docsスタイルを非表示にしました。"
+  },
+  "openSupportedSite": {
+    "message": "先に対応するAIチャットを開いてください。"
+  },
+  "detectedProviderPlan": {
+    "message": "$1 を検出：$2。"
+  },
+  "syncedConversations": {
+    "message": "$1件の会話を同期しました。"
+  },
+  "nothingToSync": {
+    "message": "このタブには同期する項目がありません。"
+  },
+  "richFormattingOn": {
+    "message": "リッチ書式をオンにしました。"
+  },
+  "richFormattingOff": {
+    "message": "リッチ書式をオフにしました（プレーンテキスト）。"
+  },
+  "useInsertImages": {
+    "message": "画像には［挿入］メニューを使用します。"
+  },
+  "imageButtonComposer": {
+    "message": "入力欄に画像ボタンを表示します。"
+  },
+  "providerAutoControls": {
+    "message": "$1 は検出された操作項目を使用します。"
+  },
+  "providerFallback": {
+    "message": "$1 の代替設定を $2 にしました。"
+  },
+  "chooseImage": {
+    "message": "画像ファイルを選択してください。"
+  },
+  "imageTooLarge": {
+    "message": "画像が大きすぎます（最大1 MB）。"
+  },
+  "imageReadFailed": {
+    "message": "画像を読み込めませんでした。"
+  },
+  "profileUpdated": {
+    "message": "プロフィール画像を更新しました。"
+  },
+  "profileReset": {
+    "message": "プロフィール画像をリセットしました。"
+  },
+  "conversationName": {
+    "message": "会話名"
+  },
+  "workspaceLabel": {
+    "message": "DocsスタイルのAIチャットワークスペース"
+  },
+  "documentMenu": {
+    "message": "ドキュメントメニュー"
+  },
+  "file": {
+    "message": "ファイル"
+  },
+  "edit": {
+    "message": "編集"
+  },
+  "view": {
+    "message": "表示"
+  },
+  "format": {
+    "message": "表示形式"
+  },
+  "tools": {
+    "message": "ツール"
+  },
+  "extensions": {
+    "message": "拡張機能"
+  },
+  "help": {
+    "message": "ヘルプ"
+  },
+  "share": {
+    "message": "共有"
+  },
+  "hideDocsStyle": {
+    "message": "Docsスタイルを非表示"
+  },
+  "changeProfilePicture": {
+    "message": "プロフィール画像を変更"
+  },
+  "documentToolbar": {
+    "message": "ドキュメントツールバー"
+  },
+  "search": {
+    "message": "検索"
+  },
+  "undo": {
+    "message": "元に戻す"
+  },
+  "redo": {
+    "message": "やり直す"
+  },
+  "print": {
+    "message": "印刷"
+  },
+  "normalText": {
+    "message": "標準テキスト"
+  },
+  "paragraphStyle": {
+    "message": "段落スタイル"
+  },
+  "font": {
+    "message": "フォント"
+  },
+  "newChat": {
+    "message": "新しいチャット"
+  },
+  "selectModel": {
+    "message": "モデルを選択"
+  },
+  "searchChats": {
+    "message": "チャットを検索"
+  },
+  "conversationSwitcher": {
+    "message": "会話の切り替え"
+  },
+  "switchCurrentConversation": {
+    "message": "現在の会話に切り替える"
+  },
+  "tabOne": {
+    "message": "タブ1"
+  },
+  "pin": {
+    "message": "固定"
+  },
+  "moreOptions": {
+    "message": "その他のオプション"
+  },
+  "conversationDocument": {
+    "message": "会話ドキュメント"
+  },
+  "thinking": {
+    "message": "考えています…"
+  },
+  "addPhoto": {
+    "message": "写真を追加"
+  },
+  "message": {
+    "message": "メッセージ"
+  },
+  "typeMessage": {
+    "message": "メッセージを入力し、Enterキーで送信"
+  },
+  "openProviderVoice": {
+    "message": "プロバイダーの音声モードを開く"
+  },
+  "collapseSidePanel": {
+    "message": "サイドパネルを折りたたむ"
+  },
+  "noReasoningOptions": {
+    "message": "推論オプションはありません"
+  },
+  "reasoning": {
+    "message": "推論"
+  },
+  "rename": {
+    "message": "名前を変更"
+  },
+  "renameChat": {
+    "message": "チャット名を変更"
+  },
+  "unpin": {
+    "message": "固定を解除"
+  },
+  "pinned": {
+    "message": "固定済み"
+  },
+  "openProviderVoiceFor": {
+    "message": "$1 の音声モードを開く"
+  },
+  "voiceUnavailable": {
+    "message": "このアカウントでは音声モードを利用できません。"
+  }
+}

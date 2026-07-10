@@ -1,0 +1,257 @@
+{
+  "extensionName": {
+    "message": "Shiki: estilo Docs para IA"
+  },
+  "extensionDescription": {
+    "message": "Um espaço de documentos multilíngue para 14 provedores líderes de chat com IA, com controles conforme os recursos."
+  },
+  "actionTitle": {
+    "message": "Shiki estilo Docs"
+  },
+  "commandToggleDescription": {
+    "message": "Mostrar ou ocultar o estilo Docs"
+  },
+  "popupTitle": {
+    "message": "Shiki estilo Docs"
+  },
+  "docsStyle": {
+    "message": "Estilo Docs"
+  },
+  "toggle": {
+    "message": "Alternar"
+  },
+  "planControlScan": {
+    "message": "Detecção de plano e controles"
+  },
+  "detect": {
+    "message": "Detectar"
+  },
+  "richFormatting": {
+    "message": "Formatação avançada"
+  },
+  "on": {
+    "message": "Ativado"
+  },
+  "off": {
+    "message": "Desativado"
+  },
+  "imageButton": {
+    "message": "Botão de imagem"
+  },
+  "composer": {
+    "message": "Campo de mensagem"
+  },
+  "insert": {
+    "message": "Inserir"
+  },
+  "providerPlans": {
+    "message": "Planos dos provedores (14)"
+  },
+  "providerPlanLabel": {
+    "message": "Plano do $1"
+  },
+  "openSiteToDetect": {
+    "message": "Abra o site para detectar"
+  },
+  "auto": {
+    "message": "Auto"
+  },
+  "detectedValue": {
+    "message": "Detectado: $1"
+  },
+  "profilePicture": {
+    "message": "Foto do perfil"
+  },
+  "change": {
+    "message": "Alterar"
+  },
+  "reset": {
+    "message": "Redefinir"
+  },
+  "readySupportedPages": {
+    "message": "Pronto em páginas de IA compatíveis."
+  },
+  "docsEnabled": {
+    "message": "Estilo Docs ativado."
+  },
+  "docsHidden": {
+    "message": "Estilo Docs oculto."
+  },
+  "openSupportedSite": {
+    "message": "Primeiro, abra um chat de IA compatível."
+  },
+  "detectedProviderPlan": {
+    "message": "$1 detectado: $2."
+  },
+  "syncedConversations": {
+    "message": "$1 conversas sincronizadas."
+  },
+  "nothingToSync": {
+    "message": "Nada para sincronizar nesta guia."
+  },
+  "richFormattingOn": {
+    "message": "Formatação avançada ativada."
+  },
+  "richFormattingOff": {
+    "message": "Formatação avançada desativada (texto simples)."
+  },
+  "useInsertImages": {
+    "message": "Use o menu Inserir para imagens."
+  },
+  "imageButtonComposer": {
+    "message": "Botão de imagem no campo de mensagem."
+  },
+  "providerAutoControls": {
+    "message": "$1 usará os controles detectados."
+  },
+  "providerFallback": {
+    "message": "Alternativa do $1 definida como $2."
+  },
+  "chooseImage": {
+    "message": "Escolha um arquivo de imagem."
+  },
+  "imageTooLarge": {
+    "message": "Imagem muito grande (máx. 1 MB)."
+  },
+  "imageReadFailed": {
+    "message": "Não foi possível ler essa imagem."
+  },
+  "profileUpdated": {
+    "message": "Foto do perfil atualizada."
+  },
+  "profileReset": {
+    "message": "Foto do perfil redefinida."
+  },
+  "conversationName": {
+    "message": "Nome da conversa"
+  },
+  "workspaceLabel": {
+    "message": "Espaço de chat com IA no estilo Docs"
+  },
+  "documentMenu": {
+    "message": "Menu do documento"
+  },
+  "file": {
+    "message": "Arquivo"
+  },
+  "edit": {
+    "message": "Editar"
+  },
+  "view": {
+    "message": "Ver"
+  },
+  "format": {
+    "message": "Formatar"
+  },
+  "tools": {
+    "message": "Ferramentas"
+  },
+  "extensions": {
+    "message": "Extensões"
+  },
+  "help": {
+    "message": "Ajuda"
+  },
+  "share": {
+    "message": "Compartilhar"
+  },
+  "hideDocsStyle": {
+    "message": "Ocultar estilo Docs"
+  },
+  "changeProfilePicture": {
+    "message": "Alterar foto do perfil"
+  },
+  "documentToolbar": {
+    "message": "Barra de ferramentas do documento"
+  },
+  "search": {
+    "message": "Pesquisar"
+  },
+  "undo": {
+    "message": "Desfazer"
+  },
+  "redo": {
+    "message": "Refazer"
+  },
+  "print": {
+    "message": "Imprimir"
+  },
+  "normalText": {
+    "message": "Texto normal"
+  },
+  "paragraphStyle": {
+    "message": "Estilo de parágrafo"
+  },
+  "font": {
+    "message": "Fonte"
+  },
+  "newChat": {
+    "message": "Novo chat"
+  },
+  "selectModel": {
+    "message": "Selecionar modelo"
+  },
+  "searchChats": {
+    "message": "Pesquisar chats"
+  },
+  "conversationSwitcher": {
+    "message": "Seletor de conversas"
+  },
+  "switchCurrentConversation": {
+    "message": "Mudar para a conversa atual"
+  },
+  "tabOne": {
+    "message": "Guia 1"
+  },
+  "pin": {
+    "message": "Fixar"
+  },
+  "moreOptions": {
+    "message": "Mais opções"
+  },
+  "conversationDocument": {
+    "message": "Documento da conversa"
+  },
+  "thinking": {
+    "message": "Pensando…"
+  },
+  "addPhoto": {
+    "message": "Adicionar foto"
+  },
+  "message": {
+    "message": "Mensagem"
+  },
+  "typeMessage": {
+    "message": "Digite uma mensagem e pressione Enter para enviar"
+  },
+  "openProviderVoice": {
+    "message": "Abrir o modo de voz do provedor"
+  },
+  "collapseSidePanel": {
+    "message": "Recolher painel lateral"
+  },
+  "noReasoningOptions": {
+    "message": "Nenhuma opção de raciocínio"
+  },
+  "reasoning": {
+    "message": "Raciocínio"
+  },
+  "rename": {
+    "message": "Renomear"
+  },
+  "renameChat": {
+    "message": "Renomear chat"
+  },
+  "unpin": {
+    "message": "Desafixar"
+  },
+  "pinned": {
+    "message": "Fixadas"
+  },
+  "openProviderVoiceFor": {
+    "message": "Abrir o modo de voz do $1"
+  },
+  "voiceUnavailable": {
+    "message": "O modo de voz não está disponível nesta conta."
+  }
+}

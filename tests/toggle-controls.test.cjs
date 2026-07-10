@@ -1,0 +1,30 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+
+const root = path.resolve(__dirname, "..");
+const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
+
+test("all Docs-style toggle entry points use the shared stored preference", () => {
+  const popup = read("popup.js");
+  const skin = read("skin.js");
+  const background = read("background.js");
+  const content = read("content.js");
+
+  assert.match(popup, /const STORAGE_KEY = "shikiDocsSkinEnabled"/);
+  assert.match(popup, /chrome\.storage\.local\.set\(\{ \[STORAGE_KEY\]: enabled \}\)/);
+  assert.match(popup, /lastFocusedWindow: true/);
+  assert.match(skin, /chrome\.storage\.local\.set\(\{ \[ENABLED_STORAGE_KEY\]: false \}\)/);
+  assert.match(background, /async function toggleStoredState\(\)/);
+  assert.match(background, /await toggleStoredState\(\)/);
+  assert.match(content, /frame\.style\.setProperty\("display", "none", "important"\)/);
+  assert.match(content, /frame\.style\.removeProperty\("display"\)/);
+});
+
+test("the suggested shortcut avoids Chrome's bookmark-all-tabs binding", () => {
+  const manifest = JSON.parse(read("manifest.json"));
+  assert.equal(manifest.version, "1.5.0");
+  assert.equal(manifest.commands["toggle-skin"].suggested_key.default, "Alt+Shift+D");
+  assert.equal(manifest.commands["toggle-skin"].suggested_key.mac, "Alt+Shift+D");
+});

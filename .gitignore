@@ -5,6 +5,7 @@
 .claude/
 .vscode/
 .idea/
+node_modules/
 
 # Build artifacts
 dist/
@@ -13,3 +14,7 @@ dist/
 # Generated local marketing/build outputs
 brag-output*/
 shiki-chrome-webstore-v*/
+
+# Local signed-in QA notes and screenshots (may contain account/chat details)
+docs/audit-*.md
+docs/audit-evidence*/

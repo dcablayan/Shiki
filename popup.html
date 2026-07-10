@@ -1,14 +1,16 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-i18n-root>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Shiki Docs Style</title>
+  <title data-i18n="popupTitle">Shiki Docs Style</title>
   <style>
     body {
       width: 270px;
+      max-height: 580px;
       margin: 0;
       padding: 14px;
+      overflow-y: auto;
       color: #202124;
       background: #f8fafd;
       font: 13px/1.35 Arial, Helvetica, sans-serif;
@@ -56,6 +58,24 @@
       gap: 8px;
     }
 
+    .plan-copy {
+      min-width: 0;
+    }
+
+    .plan-copy > span {
+      display: block;
+    }
+
+    .detected {
+      margin-top: 2px;
+      max-width: 150px;
+      overflow: hidden;
+      color: #5f6368;
+      font-size: 11px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
     .actions {
       display: flex;
       align-items: center;
@@ -75,48 +95,57 @@
       background: #e8eaed;
       color: #3c4043;
     }
+
+    details.providers {
+      border-top: 1px solid #dde3ea;
+    }
+
+    details.providers > summary {
+      padding: 11px 0;
+      color: #3c4043;
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    details.providers .row {
+      padding-left: 8px;
+    }
   </style>
 </head>
 <body>
-  <h1>Shiki Docs Style</h1>
+  <h1 data-i18n="popupTitle">Shiki Docs Style</h1>
   <div class="row">
-    <span>Docs style</span>
-    <button id="toggle" type="button">Toggle</button>
+    <span data-i18n="docsStyle">Docs style</span>
+    <button id="toggle" type="button" data-i18n="toggle">Toggle</button>
   </div>
   <div class="row">
-    <span>Conversation sync</span>
-    <button id="sync" type="button">Sync</button>
+    <span data-i18n="planControlScan">Plan &amp; control scan</span>
+    <button id="sync" type="button" data-i18n="detect">Detect</button>
   </div>
   <div class="row">
-    <span>Rich formatting</span>
-    <button id="formatting" type="button">On</button>
+    <span data-i18n="richFormatting">Rich formatting</span>
+    <button id="formatting" type="button" data-i18n="on">On</button>
   </div>
   <div class="row">
-    <span>Image button</span>
-    <button id="imageControl" type="button">Composer</button>
+    <span data-i18n="imageButton">Image button</span>
+    <button id="imageControl" type="button" data-i18n="composer">Composer</button>
   </div>
-  <div class="row">
-    <span>ChatGPT plan</span>
-    <button id="tierChatGPT" type="button" data-provider="ChatGPT" aria-label="ChatGPT plan">Free</button>
-  </div>
-  <div class="row">
-    <span>Claude plan</span>
-    <button id="tierClaude" type="button" data-provider="Claude" aria-label="Claude plan">Free</button>
-  </div>
-  <div class="row">
-    <span>Gemini plan</span>
-    <button id="tierGemini" type="button" data-provider="Gemini" aria-label="Gemini plan">Free</button>
-  </div>
+  <details class="providers">
+    <summary data-i18n="providerPlans">Provider plans (14)</summary>
+    <div id="providerPlans"></div>
+  </details>
   <div class="row col">
-    <span>Profile picture</span>
+    <span data-i18n="profilePicture">Profile picture</span>
     <span class="actions">
       <span class="avatar-preview" id="avatarPreview" aria-hidden="true"></span>
-      <button id="pickAvatar" type="button">Change</button>
-      <button id="resetAvatar" type="button" class="secondary">Reset</button>
+      <button id="pickAvatar" type="button" data-i18n="change">Change</button>
+      <button id="resetAvatar" type="button" class="secondary" data-i18n="reset">Reset</button>
     </span>
   </div>
   <input id="avatarFile" type="file" accept="image/*" hidden>
-  <div class="status" id="status">Ready on supported AI pages.</div>
+  <div class="status" id="status" data-i18n="readySupportedPages">Ready on supported AI pages.</div>
+  <script src="provider-adapters.js"></script>
+  <script src="i18n.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

@@ -7,8 +7,14 @@
   const PROFILE_KEY = "shikiProfileImage";
   const RICH_KEY = "shikiRichFormatting";
   const IMAGE_CONTROL_KEY = "shikiImageControl";
+  const CAPABILITIES_KEY = "shikiDetectedCapabilities";
+  const NATIVE_CONTROL_MASK_CLASS = "shiki-native-control-suppressed";
   const SYNC_INTERVAL_MS = 1500;
+  const CAPABILITY_REFRESH_MS = 5 * 60 * 1000;
   const SKIN_ORIGIN = new URL(chrome.runtime.getURL("index.html")).origin;
+  const ADAPTERS = globalThis.ShikiProviderAdapters || null;
+  const EXTENSION_VERSION = chrome.runtime.getManifest().version;
+  const CAPABILITY_SCHEMA_VERSION = ADAPTERS?.CAPABILITY_SCHEMA_VERSION || 1;
 
   const PROVIDERS = {
     "chatgpt.com": {
@@ -25,20 +31,99 @@
     },
     "claude.ai": {
       name: "Claude",
-      defaultModel: { id: "sonnet-4.6", label: "Sonnet 4.6" },
+      defaultModel: { id: "sonnet-5", label: "Sonnet 5" },
       conversationPatterns: ["/chat/"],
       conversationSelectors: ['a[href*="/chat/"]']
     },
     "gemini.google.com": {
       name: "Gemini",
-      defaultModel: { id: "3.1-flash-lite", label: "3.1 Flash-Lite" },
+      defaultModel: { id: "gemini-3.1-flash-lite", label: "Gemini 3.1 Flash-Lite" },
       conversationPatterns: ["/app/"],
       conversationSelectors: ['a[href*="/app/"]']
+    },
+    "grok.com": {
+      name: "Grok",
+      defaultModel: { id: "grok-4.5", label: "Grok 4.5" },
+      conversationPatterns: ["/c/", "/chat/"],
+      conversationSelectors: ['a[href*="/c/"]', 'a[href*="/chat/"]']
+    },
+    "chat.deepseek.com": {
+      name: "DeepSeek",
+      defaultModel: { id: "deepseek-v4-flash", label: "DeepSeek V4 Flash" },
+      conversationPatterns: ["/a/chat/s/", "/chat/s/"],
+      conversationSelectors: ['a[href*="/a/chat/s/"]', 'a[href*="/chat/s/"]']
+    },
+    "copilot.microsoft.com": {
+      name: "Copilot",
+      defaultModel: { id: "copilot-smart", label: "Copilot Smart" },
+      conversationPatterns: ["/chats/", "/chat/"],
+      conversationSelectors: ['a[href*="/chats/"]', 'a[href*="/chat/"]']
+    },
+    "www.perplexity.ai": {
+      name: "Perplexity",
+      defaultModel: { id: "best", label: "Best" },
+      conversationPatterns: ["/search/", "/page/"],
+      conversationSelectors: ['a[href*="/search/"]', 'a[href*="/page/"]']
+    },
+    "www.meta.ai": {
+      name: "Meta AI",
+      defaultModel: { id: "muse-spark", label: "Muse Spark" },
+      conversationPatterns: ["/c/", "/chat/"],
+      conversationSelectors: ['a[href*="/c/"]', 'a[href*="/chat/"]']
+    },
+    "meta.ai": {
+      name: "Meta AI",
+      defaultModel: { id: "muse-spark", label: "Muse Spark" },
+      conversationPatterns: ["/c/", "/chat/"],
+      conversationSelectors: ['a[href*="/c/"]', 'a[href*="/chat/"]']
+    },
+    "character.ai": {
+      name: "Character.AI",
+      defaultModel: { id: "character", label: "Character" },
+      conversationPatterns: ["/chat/"],
+      conversationSelectors: ['a[href*="/chat/"]']
+    },
+    "poe.com": {
+      name: "Poe",
+      defaultModel: { id: "assistant", label: "Assistant" },
+      conversationPatterns: ["/chat/"],
+      conversationSelectors: ['a[href*="/chat/"]']
+    },
+    "pi.ai": {
+      name: "Pi",
+      defaultModel: { id: "pi", label: "Pi" },
+      conversationPatterns: ["/talk/", "/chat/"],
+      conversationSelectors: ['a[href*="/talk/"]', 'a[href*="/chat/"]']
+    },
+    "hey.pi.ai": {
+      name: "Pi",
+      defaultModel: { id: "pi", label: "Pi" },
+      conversationPatterns: ["/talk/", "/chat/"],
+      conversationSelectors: ['a[href*="/talk/"]', 'a[href*="/chat/"]']
+    },
+    "chat.mistral.ai": {
+      name: "Vibe",
+      defaultModel: { id: "vibe-chat", label: "Vibe Chat" },
+      conversationPatterns: ["/chat/"],
+      conversationSelectors: ['a[href*="/chat/"]']
+    },
+    "chat.qwen.ai": {
+      name: "Qwen",
+      defaultModel: { id: "qwen3.6", label: "Qwen3.6" },
+      conversationPatterns: ["/c/", "/chat/"],
+      conversationSelectors: ['a[href*="/c/"]', 'a[href*="/chat/"]']
+    },
+    "www.kimi.com": {
+      name: "Kimi",
+      defaultModel: { id: "kimi-k2.6", label: "Kimi K2.6" },
+      conversationPatterns: ["/chat/", "/c/"],
+      conversationSelectors: ['a[href*="/chat/"]', 'a[href*="/c/"]']
     }
   };
 
   let frame = null;
   let enabled = true;
+  let voicePassthrough = false;
   let syncTimer = 0;
   let profileImage = "";
   // When on, assistant turns are reverse-engineered from the host's rendered
@@ -51,6 +136,11 @@
   // Sidebar (conversation list) lazy loading, mirrored to the skin.
   let conversationsLoading = false;
   let conversationsHasMore = true;
+  let detectedCapabilities = null;
+  let capabilityScanPromise = null;
+  let lastCapabilityScan = 0;
+  let lastPostedState = null;
+  let nativeControlMaskDepth = 0;
 
   // Cache of converted image sources (blob:/tainted -> data: URL). The cache is
   // bounded because data URLs are base64-expanded strings and can otherwise pin a
@@ -76,12 +166,14 @@
   let imageCacheVersion = 0;
 
   function provider() {
-    return PROVIDERS[location.hostname] || {
+    const local = PROVIDERS[location.hostname] || {
       name: "AI",
       defaultModel: { id: "gpt-5.5", label: "GPT-5.5" },
       conversationPatterns: [],
       conversationSelectors: ["a[href]"]
     };
+    const shared = ADAPTERS?.PROVIDERS?.[local.name];
+    return shared?.defaultModel ? { ...local, defaultModel: shared.defaultModel } : local;
   }
 
   function cleanText(value) {
@@ -107,7 +199,7 @@
 
   function titleFromDocument() {
     const rawTitle = document.title
-      .replace(/\s*[-|]\s*(ChatGPT|Claude|Gemini).*$/i, "")
+      .replace(/\s*[-|]\s*(ChatGPT|Claude|Gemini|Grok|DeepSeek|Copilot|Perplexity|Meta AI|Character\.AI|Poe|Pi|Vibe|Mistral|Qwen|Kimi).*$/i, "")
       .replace(/^ChatGPT\s*[-|]\s*/i, "");
 
     return cleanText(rawTitle) || "Conversation Name";
@@ -190,27 +282,75 @@
       // selectors target the real button; the pill div is a last-resort fallback.
       return ['button[aria-label*="mode picker" i]', 'button[aria-label*="currently" i]', '.logo-pill-label-container'];
     }
+    if (host.includes("grok")) {
+      return ['button[aria-label*="model" i]', 'button[aria-label*="mode" i]', 'button[data-testid*="model" i]', 'button[data-testid*="mode" i]'];
+    }
+    if (host.includes("deepseek")) {
+      return [
+        'button[aria-label*="model" i]:not([aria-label*="deepthink" i]):not([aria-label*="thinking" i])',
+        'button[aria-label*="mode" i]:not([aria-label*="deepthink" i]):not([aria-label*="thinking" i])',
+        'button[data-testid*="model" i]',
+        'button[data-testid*="mode" i]:not([data-testid*="deepthink" i]):not([data-testid*="thinking" i])',
+        '[class*="model" i] button',
+        '[class*="mode" i] button:not([aria-label*="deepthink" i]):not([aria-label*="thinking" i])'
+      ];
+    }
+    if (host.includes("perplexity")) {
+      return ['button[aria-label*="model" i]', 'button[aria-label*="mode" i]', 'button[data-testid*="model" i]', 'button[data-testid*="mode" i]'];
+    }
+    if (host.includes("poe")) {
+      return ['button[aria-label*="bot" i]', 'button[aria-label*="model" i]', 'button[data-testid*="bot" i]', 'button[data-testid*="model" i]'];
+    }
+    if (host.includes("character")) {
+      return ['button[aria-label*="chat style" i]', 'button[aria-label*="model" i]', 'button[data-testid*="chat-style" i]', 'button[data-testid*="model" i]', '[class*="chat-style" i] button'];
+    }
+    if (host.includes("copilot") || host.includes("meta.ai") || host.includes("mistral") || host.includes("qwen") || host.includes("kimi")) {
+      return ['button[aria-label*="model" i]', 'button[aria-label*="mode" i]', 'button[data-testid*="model" i]', 'button[data-testid*="mode" i]', '[class*="model" i] button', '[class*="mode" i] button'];
+    }
+    // Pi is a single-assistant experience without a consumer model picker.
     return [];
   }
 
-  // Triggers for the host's reasoning/effort control. Intentionally EMPTY: broad
-  // guesses (e.g. button[aria-label*="thinking"]) matched and clicked the wrong
-  // control — on ChatGPT that toggled Pro/extended thinking ON even when the user
-  // picked Instant. Until a tester confirms an exact selector from DevTools, we do
-  // NOT touch the host reasoning control; the effort choice is reflected in the
-  // skin only. Paste ONLY verified selectors per host here (first = highest priority).
+  // Providers with reasoning/mode choices generally expose them from the same
+  // picker as the model. The provider-specific navigation in switchEffort opens the right
+  // nested row before selecting a leaf, avoiding the old broad "thinking" click
+  // that could flip a toggle instead of selecting an effort.
   function effortSelectors() {
+    return modelSelectors();
+  }
+
+  function voiceSelectors() {
     const host = location.hostname;
     if (host.includes("chatgpt") || host.includes("openai")) {
-      return [];
+      return ['button[data-testid*="voice" i]', 'button[aria-label*="voice mode" i]', 'button[aria-label*="voice" i]'];
     }
     if (host.includes("claude")) {
-      return [];
+      return ['button[data-testid*="voice" i]', 'button[aria-label*="voice" i]', 'button[aria-label*="microphone" i]'];
     }
     if (host.includes("gemini")) {
-      return [];
+      return ['button[aria-label*="Gemini Live" i]', 'button[aria-label*="Live" i]', 'button[aria-label*="microphone" i]', 'button[aria-label*="voice" i]'];
+    }
+    if (host.includes("grok")) {
+      return ['button[data-testid*="voice" i]', 'button[aria-label*="voice" i]', 'button[aria-label*="talk" i]'];
+    }
+    if (host.includes("deepseek")) return [];
+    if (host.includes("meta.ai")) {
+      return ['button[aria-label*="voice" i]', 'button[aria-label*="talk" i]', 'button[data-testid*="voice" i]'];
+    }
+    if (host.includes("character")) {
+      return ['button[aria-label*="call" i]', 'button[aria-label*="voice" i]', 'button[data-testid*="call" i]'];
+    }
+    if (host === "pi.ai" || host === "hey.pi.ai") {
+      return ['button[aria-label*="voice" i]', 'button[aria-label*="talk" i]', 'button[aria-label*="microphone" i]'];
+    }
+    if (host.includes("copilot") || host.includes("poe") || host.includes("mistral") || host.includes("qwen") || host.includes("kimi")) {
+      return ['button[aria-label*="voice" i]', 'button[aria-label*="microphone" i]', 'button[data-testid*="voice" i]'];
     }
     return [];
+  }
+
+  function findVoiceControl() {
+    return voiceSelectors().map(safeQuery).find((el) => isElementVisible(el)) || null;
   }
 
   function extractModel() {
@@ -228,7 +368,7 @@
       if (pill) {
         const badge = Array.from(pill.querySelectorAll("span"))
           .map((s) => cleanText(s.textContent || "").trim())
-          .find((t) => /^(o\d+|\d+\.\d+|gpt[-\s]?\d[\w.]*)$/i.test(t));
+          .find((t) => /^(o\d+|\d+\.\d+(?:\s+(?:Sol|Terra|Luna))?|gpt[-\s]?\d[\w.]*(?:\s+(?:Sol|Terra|Luna))?)$/i.test(t));
         if (badge) {
           let label;
           if (/^o\d+$/i.test(badge)) label = badge.toLowerCase();
@@ -253,15 +393,24 @@
       const m = btn && (btn.getAttribute("aria-label") || "").match(/currently\s+(.+)$/i);
       if (m) {
         const short = m[1].trim();
-        const map = { "flash-lite": "3.1 Flash-Lite", "flash": "3.5 Flash", "pro": "3.1 Pro" };
+        // Gemini's collapsed control omits version numbers. The July 2026
+        // consumer menu identifies the generic "Flash" row as Gemini 3.5 Flash.
+        const map = { "flash-lite": "Gemini 3.1 Flash-Lite", "flash": "Gemini 3.5 Flash", "pro": "Gemini 3.1 Pro" };
         const label = /\d/.test(short) ? short : (map[short.toLowerCase()] || short);
         return { id: label.toLowerCase().replace(/[^a-z0-9.]+/g, "-"), label };
       }
     }
 
+    if (host.includes("deepseek")) {
+      const trigger = modelSelectors().map(safeQuery).find((el) => isElementVisible(el));
+      const text = trigger && cleanText(`${trigger.getAttribute("aria-label") || ""} ${trigger.textContent || ""}`);
+      if (/expert|v4[-\s]?pro/i.test(text || "")) return { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro" };
+      if (/instant|v4[-\s]?flash/i.test(text || "")) return { id: "deepseek-v4-flash", label: "DeepSeek V4 Flash" };
+    }
+
     // Recognise current provider model names: GPT-x / o-series (ChatGPT),
     // Opus/Sonnet/Haiku x.x (Claude), and "x.x Flash-Lite/Flash/Pro" (Gemini).
-    const modelPattern = /\b(GPT[-\s]?[\w.]+|o\d(?:[-\s]?\w+)?|Opus\s+[\w.]+|Sonnet\s+[\w.]+|Haiku\s+[\w.]+|\d(?:\.\d)?\s+Flash(?:[-\s]Lite)?|\d(?:\.\d)?\s+Pro)\b/i;
+    const modelPattern = /\b(GPT[-\s]?[\w.]+(?:\s+(?:Sol|Terra|Luna))?|o\d(?:[-\s]?\w+)?|Fable\s+[\w.]+|Opus\s+[\w.]+|Sonnet\s+[\w.]+|Haiku\s+[\w.]+|(?:Gemini\s+)?\d(?:\.\d)*\s+Flash(?:[-\s]Lite)?|(?:Gemini\s+)?\d(?:\.\d)*\s+Pro|Grok\s+\d(?:\.\d)*|DeepSeek[-\s]?V?\d(?:\.\d)*(?:[-\s](?:Pro|Flash))?|Sonar|Muse\s+Spark|Dynamic|PipSqueak|Prime|Braniac|Brainiac|Flash|Goro|Pawly|Qwen\d(?:\.\d)*(?:[-\s](?:Max|Plus|Flash|Thinking|Preview|\d+B|A\d+B))*|(?:Kimi\s+)?K\d(?:\.\d)*(?:[-\s](?:Instant|Thinking|Agent|Code))?|Vibe(?:\s+(?:Work|Code|Chat))?)\b/i;
 
     // Read only from the host's model-switcher control, not arbitrary page text.
     for (const selector of modelSelectors()) {
@@ -269,21 +418,33 @@
       const text = el && cleanText(el.innerText || el.textContent || "").slice(0, 80);
       const match = text && text.match(modelPattern);
       if (match) {
-        const label = cleanText(match[1]).replace(/\s+/g, " ");
-        if (label) return { id: label.toLowerCase().replace(/[^a-z0-9.]+/g, "-"), label };
+        let label = cleanText(match[1]).replace(/\s+/g, " ");
+        if (/^Brainiac$/i.test(label)) label = "Braniac";
+        const accepted = ADAPTERS?.sanitizeModelLabels
+          ? ADAPTERS.sanitizeModelLabels(config.name, [label])[0]
+          : label;
+        if (accepted) return { id: accepted.toLowerCase().replace(/[^a-z0-9.]+/g, "-"), label: accepted };
       }
     }
 
     return config.defaultModel;
   }
 
-  // NOTE (accuracy audit): the old extractEffort() here scanned the first 6000
-  // chars of document.body.innerText for "high|medium|low|auto", which (a) forced
-  // a full-page text serialization on every sync and (b) matched ordinary message
-  // words ("high quality") far more often than a real control. The skin never
-  // consumed the value — reasoning selection is skin-owned — so the scan was
-  // removed rather than "fixed". If a provider ever exposes a reliably readable
-  // effort control, wire it here and re-add `effort` to the state payload.
+  // Read reasoning only from the closed provider picker. This avoids the old
+  // full-page text scan, which confused ordinary conversation words such as
+  // "high quality" for an active effort level.
+  function extractEffort() {
+    if (!ADAPTERS) return null;
+    const texts = [];
+    [...modelSelectors(), ...effortSelectors()].forEach((selector) => {
+      const el = safeQuery(selector);
+      if (!el || !isElementVisible(el)) return;
+      const text = cleanText(`${el.getAttribute("aria-label") || ""} ${el.textContent || ""}`).slice(0, 180);
+      if (text) texts.push(text);
+    });
+    const labels = ADAPTERS.recognizeEfforts(provider().name, texts);
+    return labels.length ? { label: labels[0], level: normOption(labels[0]) } : null;
+  }
 
   // While the model is replying, each host swaps its send button for a "stop"
   // control. That's the most reliable cross-provider "is generating" signal, so
@@ -299,6 +460,17 @@
     }
     if (host.includes("gemini")) {
       return ['button[aria-label*="stop" i]', 'button.stop', 'button.send-button.stop'];
+    }
+    if (host.includes("grok")) {
+      return ['button[aria-label*="stop" i]', 'button[data-testid*="stop" i]'];
+    }
+    if (host.includes("deepseek")) {
+      return ['button[aria-label*="stop" i]', 'button[data-testid*="stop" i]', 'button[class*="stop" i]'];
+    }
+    if (host.includes("copilot") || host.includes("perplexity") || host.includes("meta.ai")
+      || host.includes("character") || host.includes("poe") || host === "pi.ai" || host === "hey.pi.ai"
+      || host.includes("mistral") || host.includes("qwen") || host.includes("kimi")) {
+      return ['button[aria-label*="stop" i]', 'button[data-testid*="stop" i]', 'button[class*="stop" i]'];
     }
     return ['button[aria-label*="stop" i]'];
   }
@@ -326,6 +498,17 @@
     }
     if (host.includes("gemini")) {
       return ["user-query", "model-response"];
+    }
+    if (host.includes("grok")) {
+      return ['[data-message-author-role]', '[data-testid*="user-message" i]', '[data-testid*="assistant-message" i]'];
+    }
+    if (host.includes("deepseek")) {
+      return ['[data-message-author-role]', '[data-role="user"]', '[data-role="assistant"]', '[data-testid*="user-message" i]', '[data-testid*="assistant-message" i]'];
+    }
+    if (host.includes("copilot") || host.includes("perplexity") || host.includes("meta.ai")
+      || host.includes("character") || host.includes("poe") || host === "pi.ai" || host === "hey.pi.ai"
+      || host.includes("mistral") || host.includes("qwen") || host.includes("kimi")) {
+      return ['[data-message-author-role]', '[data-role="user"]', '[data-role="assistant"]', '[data-testid*="user-message" i]', '[data-testid*="assistant-message" i]'];
     }
     return [];
   }
@@ -377,7 +560,11 @@
   }
 
   function detectAuthor(node, index) {
-    const role = (node.getAttribute && node.getAttribute("data-message-author-role")) || "";
+    const role = (node.getAttribute && (
+      node.getAttribute("data-message-author-role")
+      || node.getAttribute("data-role")
+      || node.getAttribute("data-author")
+    )) || "";
     if (/user|human/i.test(role)) return "user";
     if (/assistant|bot|model|ai/i.test(role)) return "assistant";
 
@@ -1034,6 +1221,18 @@
         'div[contenteditable="true"][role="textbox"]'
       ];
     }
+    if (host.includes("copilot") || host.includes("perplexity") || host.includes("meta.ai")
+      || host.includes("character") || host.includes("poe") || host === "pi.ai" || host === "hey.pi.ai"
+      || host.includes("mistral") || host.includes("qwen") || host.includes("kimi")) {
+      return [
+        'textarea[placeholder*="message" i]',
+        'textarea[placeholder*="ask" i]',
+        'textarea[placeholder*="chat" i]',
+        'div[contenteditable="true"][role="textbox"]',
+        '[contenteditable="true"][aria-label*="message" i]',
+        'textarea'
+      ];
+    }
     if (host.includes("claude")) {
       return [
         'div.ProseMirror[contenteditable="true"]',
@@ -1046,6 +1245,23 @@
         'rich-textarea .ql-editor[contenteditable="true"]',
         'div.ql-editor[contenteditable="true"]',
         ".ql-editor"
+      ];
+    }
+    if (host.includes("grok")) {
+      return [
+        'textarea[placeholder*="ask" i]',
+        'textarea[placeholder*="message" i]',
+        'div[contenteditable="true"][role="textbox"]',
+        'textarea'
+      ];
+    }
+    if (host.includes("deepseek")) {
+      return [
+        'textarea#chat-input',
+        'textarea[placeholder*="DeepSeek" i]',
+        'textarea[placeholder*="message" i]',
+        'div[contenteditable="true"][role="textbox"]',
+        'textarea'
       ];
     }
     return [];
@@ -1075,6 +1291,29 @@
         'button[aria-label="Send message" i]',
         'button[aria-label*="send" i]:not([disabled])',
         'button[mattooltip*="Send" i]'
+      ];
+    }
+    if (host.includes("grok")) {
+      return [
+        'button[data-testid*="send" i]',
+        'button[aria-label*="send" i]:not([disabled])',
+        'button[type="submit"]:not([disabled])'
+      ];
+    }
+    if (host.includes("deepseek")) {
+      return [
+        'button[data-testid*="send" i]',
+        'button[aria-label*="send" i]:not([disabled])',
+        'button[type="submit"]:not([disabled])'
+      ];
+    }
+    if (host.includes("copilot") || host.includes("perplexity") || host.includes("meta.ai")
+      || host.includes("character") || host.includes("poe") || host === "pi.ai" || host === "hey.pi.ai"
+      || host.includes("mistral") || host.includes("qwen") || host.includes("kimi")) {
+      return [
+        'button[data-testid*="send" i]',
+        'button[aria-label*="send" i]:not([disabled])',
+        'button[type="submit"]:not([disabled])'
       ];
     }
     return [];
@@ -1151,7 +1390,7 @@
     input.focus();
 
     if (input.isContentEditable) {
-      // ProseMirror/Lexical/Quill editors (ChatGPT, Claude, Gemini) track their
+      // Provider editors (ProseMirror, Lexical, Quill, and textarea variants) track their
       // own document model, so plain textContent assignment is ignored.
       // execCommand dispatches real beforeinput/input events the editor listens
       // for, which is also what flips the send button from disabled → enabled.
@@ -1217,6 +1456,12 @@
     }
     if (host.includes("gemini")) {
       return ['input[type="file"][accept*="image" i]', 'input[type="file"]'];
+    }
+    if (host.includes("grok")) {
+      return ['input[type="file"][accept*="image" i]', 'input[type="file"]'];
+    }
+    if (host.includes("deepseek")) {
+      return ['input[type="file"][accept*="image" i]', 'input[type="file"][accept*="pdf" i]', 'input[type="file"]'];
     }
     return ['input[type="file"]'];
   }
@@ -1390,6 +1635,363 @@
     clearMessageExtractionCache();
   }
 
+  function capabilityHintTexts() {
+    const selectors = [
+      '[data-testid*="account" i]',
+      '[data-testid*="profile" i]',
+      'button[aria-label*="account" i]',
+      'button[aria-label*="profile" i]',
+      'button[aria-label*="settings" i]',
+      'button[aria-label*="deepthink" i]',
+      'button[data-testid*="deepthink" i]',
+      'a[href*="subscription" i]',
+      'a[href*="billing" i]'
+    ];
+    const values = [];
+    const explicitPlans = [];
+    selectors.forEach((selector) => {
+      try {
+        document.querySelectorAll(selector).forEach((el) => {
+          const text = cleanText(`${el.getAttribute("aria-label") || ""} ${el.textContent || ""}`).slice(0, 160);
+          if (text) values.push(text);
+        });
+      } catch {
+        /* selector drift */
+      }
+    });
+
+    // Some providers (currently Claude) render the subscription label inside a
+    // profile button without a stable account/profile attribute. Read only
+    // short, visible controls that explicitly contain "… plan" so effort rows
+    // such as plain "Max" cannot be mistaken for an account tier. These raw
+    // strings are used in-memory for inference and are never persisted.
+    const explicitPlanPattern = /\b(?:free|go|plus|pro|max|ai\s+plus|ai\s+pro|ai\s+ultra|supergrok(?:\s+(?:lite|heavy))?)\s+plan\b/i;
+    try {
+      document.querySelectorAll('button, [role="button"], [data-testid*="plan" i], [class*="plan" i]').forEach((el) => {
+        if (!isElementVisible(el)) return;
+        const text = cleanText(`${el.getAttribute("aria-label") || ""} ${el.innerText || el.textContent || ""}`).slice(0, 160);
+        if (explicitPlanPattern.test(text)) explicitPlans.push(text);
+      });
+    } catch {
+      /* selector drift */
+    }
+
+    // Some account buttons expose a plain tier ("Example User · Free") rather than the
+    // phrase "Free plan". Accessibility names can be computed from descendants,
+    // so inspect short visible controls as well as aria-labelled selectors, but
+    // require an account/profile marker before accepting a bare tier word.
+    const accountMarkerPattern = /\b(?:account|profile|open profile menu)\b/i;
+    const plainTierPattern = /\b(?:supergrok\s+(?:heavy|lite)|ai\s+(?:ultra|pro|plus)|free|go|plus|pro|max)\b/i;
+    try {
+      document.querySelectorAll('button, [role="button"]').forEach((el) => {
+        if (!isElementVisible(el)) return;
+        const text = cleanText(`${el.getAttribute("aria-label") || ""} ${el.getAttribute("title") || ""} ${el.innerText || el.textContent || ""}`).slice(0, 160);
+        if (!accountMarkerPattern.test(text)) return;
+        const tier = text.match(plainTierPattern)?.[0];
+        if (tier) explicitPlans.push(`${tier} plan`);
+      });
+    } catch {
+      /* selector drift */
+    }
+    // Put direct plan evidence first so a provider's many generic profile or
+    // settings controls cannot push it past the bounded inference input.
+    return Array.from(new Set([...explicitPlans, ...values])).slice(0, 40);
+  }
+
+  function capabilitySurfaceElements() {
+    const selectors = [
+      '[role="menuitem"]',
+      '[role="menuitemradio"]',
+      '[role="option"]',
+      '[role="radio"]',
+      '[role="switch"]',
+      '[role="menu"] button',
+      '[role="menu"] [tabindex]',
+      '[role="dialog"] button',
+      '[role="listbox"] button'
+    ];
+    const seen = new Set();
+    const elements = [];
+    selectors.forEach((selector) => {
+      try {
+        document.querySelectorAll(selector).forEach((el) => {
+          if (!seen.has(el) && isElementVisible(el)) {
+            seen.add(el);
+            elements.push(el);
+          }
+        });
+      } catch {
+        /* selector drift */
+      }
+    });
+
+    // Claude's current Base UI model rows expose useful accessibility actions
+    // without consistently carrying role/tabindex attributes in the DOM. Once a
+    // known popup surface is open, include its short visible descendants too.
+    // Clicking a text descendant bubbles to the provider's row handler, while
+    // keeping discovery scoped to the popup avoids matching chat/sidebar text.
+    const surfaceRoots = [
+      '[role="menu"]',
+      '[role="listbox"]',
+      '[role="dialog"]',
+      '[popover]:popover-open',
+      '[data-radix-popper-content-wrapper]',
+      '[data-base-ui-portal]',
+      '[data-side][data-align]',
+      '.cdk-overlay-pane'
+    ];
+    const scanRoot = (root) => {
+      if (!root || !isElementVisible(root)) return;
+      root.querySelectorAll("*").forEach((el) => {
+        if (seen.has(el) || !isElementVisible(el) || el.children.length > 4) return;
+        const text = cleanText(`${el.getAttribute("aria-label") || ""} ${el.innerText || el.textContent || ""}`);
+        if (!text || text.length > 220) return;
+        seen.add(el);
+        elements.push(el);
+      });
+    };
+    surfaceRoots.forEach((selector) => {
+      try {
+        document.querySelectorAll(selector).forEach(scanRoot);
+      } catch {
+        /* selector drift */
+      }
+    });
+
+    // A promoted/entitlement row may be a sibling of the semantic menu rather
+    // than a descendant of it. Starting from confirmed visible options, climb to
+    // the first bounded floating container and scan that popup as one surface.
+    // This captures Claude's Fable card while staying away from the page body.
+    elements.slice().forEach((seed) => {
+      let ancestor = seed.parentElement;
+      for (let depth = 0; ancestor && depth < 7; depth += 1, ancestor = ancestor.parentElement) {
+        const style = window.getComputedStyle(ancestor);
+        const rect = ancestor.getBoundingClientRect();
+        const floating = /^(?:absolute|fixed|sticky)$/.test(style.position);
+        const bounded = rect.width > 80 && rect.height > 40
+          && rect.width < window.innerWidth * 0.8 && rect.height < window.innerHeight * 0.9;
+        if (floating && bounded) {
+          scanRoot(ancestor);
+          break;
+        }
+      }
+    });
+    return elements;
+  }
+
+  function surfaceTexts() {
+    return capabilitySurfaceElements()
+      .map((el) => cleanText(`${el.getAttribute("aria-label") || ""} ${el.textContent || ""}`).slice(0, 220))
+      .filter(Boolean);
+  }
+
+  function dynamicSurfaceOptions(providerName) {
+    if (providerName !== "Poe") return [];
+    const disallowed = /^(?:search|explore|create|new chat|new bot|manage|settings|cancel|close|more|bots?|models?)$/i;
+    const labels = capabilitySurfaceElements()
+      .filter((el) => /^(?:option|menuitem|menuitemradio)$/i.test(el.getAttribute("role") || ""))
+      .map((el) => {
+        const raw = el.getAttribute("aria-label") || el.innerText || el.textContent || "";
+        return raw.split(/\r?\n/).map(cleanText).find(Boolean) || "";
+      })
+      .filter((label) => label.length > 1 && label.length <= 80 && !disallowed.test(label));
+    return ADAPTERS ? ADAPTERS.unique(labels) : Array.from(new Set(labels));
+  }
+
+  function baseCapabilities() {
+    const config = provider();
+    const current = extractModel();
+    const trigger = modelSelectors().map(safeQuery).find((el) => isElementVisible(el));
+    const texts = capabilityHintTexts();
+    const models = current?.label ? [current.label] : [];
+    const capabilities = {
+      provider: config.name,
+      schemaVersion: CAPABILITY_SCHEMA_VERSION,
+      extensionVersion: EXTENSION_VERSION,
+      selectorKind: ADAPTERS?.PROVIDERS?.[config.name]?.selectorKind || "model",
+      selectorLabel: ADAPTERS?.PROVIDERS?.[config.name]?.selectorLabel || "model",
+      scanned: false,
+      modelSelector: false,
+      effortSelector: false,
+      models,
+      efforts: [],
+      toggles: [],
+      voiceAvailable: !!findVoiceControl(),
+      texts,
+      plan: { label: "Detecting…", confidence: "low", source: "pending" },
+      updatedAt: Date.now()
+    };
+    if (!trigger && ADAPTERS) capabilities.plan = ADAPTERS.inferPlan(config.name, capabilities);
+    // Raw menu/account text is needed only for inference and may contain an email
+    // or display name. Never send or persist it in Shiki's capability snapshot.
+    delete capabilities.texts;
+    return capabilities;
+  }
+
+  function waitForDom(ms) {
+    return new Promise((resolve) => window.setTimeout(resolve, ms));
+  }
+
+  function concealNativeControls() {
+    nativeControlMaskDepth += 1;
+    document.documentElement.classList.add(NATIVE_CONTROL_MASK_CLASS);
+  }
+
+  function revealNativeControls() {
+    nativeControlMaskDepth = Math.max(0, nativeControlMaskDepth - 1);
+    if (!nativeControlMaskDepth) document.documentElement.classList.remove(NATIVE_CONTROL_MASK_CLASS);
+  }
+
+  function settleNativeControlInteraction(trigger) {
+    closeCapabilitySurface(trigger).finally(revealNativeControls);
+  }
+
+  async function closeCapabilitySurface(trigger) {
+    const escapeOptions = { key: "Escape", code: "Escape", bubbles: true };
+    if (document.activeElement && document.activeElement !== document.body) {
+      document.activeElement.dispatchEvent(new KeyboardEvent("keydown", escapeOptions));
+    }
+    document.dispatchEvent(new KeyboardEvent("keydown", escapeOptions));
+    await waitForDom(60);
+    if (capabilitySurfaceElements().length && trigger?.isConnected) {
+      trigger.click();
+      await waitForDom(80);
+    }
+  }
+
+  async function discoverCapabilities(force = false) {
+    if (capabilityScanPromise) return capabilityScanPromise;
+    if (!force && detectedCapabilities && Date.now() - lastCapabilityScan < CAPABILITY_REFRESH_MS) {
+      return detectedCapabilities;
+    }
+    if (detectGenerating()) return detectedCapabilities || baseCapabilities();
+
+    concealNativeControls();
+    capabilityScanPromise = (async () => {
+      const config = provider();
+      const current = extractModel();
+      const trigger = modelSelectors().map(safeQuery).find((el) => isElementVisible(el));
+      const accountTexts = capabilityHintTexts();
+      const texts = [...accountTexts];
+      const dynamicOptions = [];
+
+      const captureSurface = () => {
+        texts.push(...surfaceTexts());
+        dynamicOptions.push(...dynamicSurfaceOptions(config.name));
+      };
+
+      if (trigger) {
+        trigger.click();
+        await waitForDom(280);
+        captureSurface();
+        // Promotional/entitlement rows can arrive one render after the core
+        // options (Claude's temporary Fable row is a current example). Capture
+        // a second settled snapshot so Shiki mirrors every option the account
+        // actually received without filling the picker from a guessed catalog.
+        await waitForDom(360);
+        captureSurface();
+
+        // Explore the model and effort submenus independently. Opening one portal
+        // often detaches or hides the root menu, so close/reopen between passes
+        // instead of keeping stale row references. No leaf is selected.
+        const exploreSubmenu = async (kind) => {
+          await closeCapabilitySurface(trigger);
+          trigger.click();
+          await waitForDom(220);
+          const row = capabilitySurfaceElements().find((el) => {
+            const text = cleanText(el.textContent || el.getAttribute("aria-label") || "");
+            if (kind === "models") {
+              return el.getAttribute("aria-haspopup") === "menu"
+                && /gpt[-\s]?\d|fable|opus|sonnet|haiku|gemini|grok|deepseek|sonar|qwen|kimi|muse\s+spark|vibe|chat styles?|pipsqueak|dynamic|\bo\d\b|more models|legacy models|other models|older models|bots?/i.test(text);
+            }
+            return /^(?:effort|thinking level|reasoning)\b/i.test(text);
+          });
+          if (!row) return;
+          const before = surfaceTexts().length;
+          hoverOpen(row);
+          await waitForDom(180);
+          if (surfaceTexts().length <= before && row.getAttribute("aria-expanded") !== "true") {
+            row.click();
+            await waitForDom(180);
+          }
+          captureSurface();
+        };
+
+        await exploreSubmenu("models");
+        await exploreSubmenu("effort");
+
+        await closeCapabilitySurface(trigger);
+      }
+
+      let models = ADAPTERS
+        ? ADAPTERS.sanitizeModelLabels(config.name, ADAPTERS.unique([current?.label, ...ADAPTERS.recognizeModels(config.name, texts), ...dynamicOptions]))
+        : [current?.label].filter(Boolean);
+      let efforts = ADAPTERS ? ADAPTERS.recognizeEfforts(config.name, texts) : [];
+      const toggles = ADAPTERS ? ADAPTERS.recognizeToggles(config.name, texts) : [];
+      if (config.name === "DeepSeek") {
+        if (efforts.includes("Instant")) models = ADAPTERS.unique([...models, "DeepSeek V4 Flash"]);
+        if (efforts.includes("Expert")) models = ADAPTERS.unique([...models, "DeepSeek V4 Pro"]);
+        efforts = efforts.filter((effort) => effort !== "Instant" && effort !== "Expert");
+      }
+      // A visible trigger alone is not enough: free tiers can expose a popup-like
+      // status/upgrade pill. Require choices that the scan actually observed.
+      const modelSelector = !!(trigger && (
+        models.length > 1
+        || efforts.length > 0
+        || toggles.length > 0
+      ));
+      const inferenceTexts = ADAPTERS ? ADAPTERS.unique(texts).slice(0, 80) : texts.slice(0, 80);
+      const capabilities = {
+        provider: config.name,
+        schemaVersion: CAPABILITY_SCHEMA_VERSION,
+        extensionVersion: EXTENSION_VERSION,
+        selectorKind: ADAPTERS?.PROVIDERS?.[config.name]?.selectorKind || "model",
+        selectorLabel: ADAPTERS?.PROVIDERS?.[config.name]?.selectorLabel || "model",
+        scanned: true,
+        modelSelector,
+        effortSelector: efforts.length > 0 || toggles.length > 0,
+        models,
+        efforts,
+        toggles,
+        voiceAvailable: !!findVoiceControl(),
+        updatedAt: Date.now()
+      };
+      if (ADAPTERS) {
+        // A model menu can advertise a higher paid tier (for example a Free
+        // account seeing "ChatGPT Plus — Upgrade"). Direct account/profile plan
+        // evidence is authoritative and must beat promotional menu copy.
+        const accountPlan = ADAPTERS.inferPlan(config.name, { ...capabilities, texts: accountTexts });
+        const inferredPlan = ADAPTERS.inferPlan(config.name, { ...capabilities, texts: inferenceTexts });
+        capabilities.plan = accountPlan.confidence === "high" ? accountPlan : inferredPlan;
+      } else {
+        capabilities.plan = { label: "Unknown", confidence: "low", source: "capabilities" };
+      }
+
+      detectedCapabilities = capabilities;
+      lastCapabilityScan = capabilities.updatedAt;
+      chrome.storage.local.get({ [CAPABILITIES_KEY]: {} }, (result) => {
+        const all = result[CAPABILITIES_KEY] && typeof result[CAPABILITIES_KEY] === "object"
+          ? { ...result[CAPABILITIES_KEY] }
+          : {};
+        all[config.name] = capabilities;
+        chrome.storage.local.set({ [CAPABILITIES_KEY]: all });
+      });
+      postState();
+      return capabilities;
+    })().catch(() => {
+      const fallback = baseCapabilities();
+      fallback.scanned = true;
+      fallback.plan = { label: "Unknown", confidence: "low", source: "scan-error" };
+      detectedCapabilities = fallback;
+      return fallback;
+    }).finally(() => {
+      revealNativeControls();
+      capabilityScanPromise = null;
+    });
+
+    return capabilityScanPromise;
+  }
+
   function stateFromPage() {
     const conversations = extractConversations();
     const activeConversation = extractActiveConversation(conversations);
@@ -1401,6 +2003,8 @@
       conversations,
       activeConversationId: activeConversation.id,
       model: extractModel(),
+      effort: extractEffort(),
+      capabilities: detectedCapabilities || baseCapabilities(),
       messages: extractMessages(),
       profileImage,
       richFormatting,
@@ -1413,13 +2017,68 @@
     };
   }
 
-  function postState() {
-    if (!frame?.contentWindow) return;
+  function sameArray(left, right, compare = (a, b) => a === b) {
+    if (left === right) return true;
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
+    for (let index = 0; index < left.length; index += 1) {
+      if (!compare(left[index], right[index])) return false;
+    }
+    return true;
+  }
+
+  function sameConversation(left, right) {
+    return left === right || !!(left && right
+      && left.id === right.id
+      && left.href === right.href
+      && left.title === right.title
+      && left.label === right.label);
+  }
+
+  function sameMessage(left, right) {
+    if (left === right) return true;
+    if (!left || !right || left.author !== right.author || left.text !== right.text) return false;
+    if (left.blocks !== right.blocks) return false;
+    return sameArray(left.images || [], right.images || [], (a, b) => a === b || !!(a && b
+      && a.src === b.src && a.alt === b.alt));
+  }
+
+  function sameState(left, right) {
+    if (left === right) return true;
+    if (!left || !right) return false;
+    return left.provider === right.provider
+      && sameConversation(left.conversation, right.conversation)
+      && left.activeConversationId === right.activeConversationId
+      && sameArray(left.conversations, right.conversations, sameConversation)
+      && left.model?.id === right.model?.id
+      && left.model?.label === right.model?.label
+      && left.effort?.label === right.effort?.label
+      && left.effort?.level === right.effort?.level
+      && left.capabilities === right.capabilities
+      && sameArray(left.messages, right.messages, sameMessage)
+      && left.profileImage === right.profileImage
+      && left.richFormatting === right.richFormatting
+      && left.imageControl === right.imageControl
+      && left.generating === right.generating
+      && left.historyLoading === right.historyLoading
+      && left.historyHasMore === right.historyHasMore
+      && left.conversationsLoading === right.conversationsLoading
+      && left.conversationsHasMore === right.conversationsHasMore;
+  }
+
+  // Avoid repeatedly structured-cloning and re-rendering an unchanged transcript.
+  // The periodic heartbeat still scans the host page, but it only crosses the
+  // iframe boundary when something visible or actionable actually changed.
+  function postState(force = false, preparedState = null) {
+    if (!frame?.contentWindow) return preparedState;
+    const state = preparedState || stateFromPage();
+    if (!force && sameState(lastPostedState, state)) return state;
+    lastPostedState = state;
     frame.contentWindow.postMessage({
       source: HOST_SOURCE,
       type: "host-state",
-      state: stateFromPage()
+      state
     }, SKIN_ORIGIN);
+    return state;
   }
 
   function notifySkin(type, payload = {}) {
@@ -1447,17 +2106,31 @@
       html.shiki-docs-skin-active body {
         overflow: hidden !important;
       }
+
+      html.${NATIVE_CONTROL_MASK_CLASS} [role="menu"],
+      html.${NATIVE_CONTROL_MASK_CLASS} [role="listbox"],
+      html.${NATIVE_CONTROL_MASK_CLASS} [role="dialog"],
+      html.${NATIVE_CONTROL_MASK_CLASS} [popover]:popover-open,
+      html.${NATIVE_CONTROL_MASK_CLASS} [data-radix-popper-content-wrapper],
+      html.${NATIVE_CONTROL_MASK_CLASS} .cdk-overlay-pane {
+        opacity: 0 !important;
+        pointer-events: none !important;
+        transition: none !important;
+        animation: none !important;
+      }
     `;
     document.documentElement.appendChild(style);
   }
 
   function ensureFrame() {
     injectStyle();
+    voicePassthrough = false;
 
     if (frame) {
       frame.hidden = false;
+      frame.style.removeProperty("display");
       document.documentElement.classList.add("shiki-docs-skin-active");
-      postState();
+      postState(true);
       return;
     }
 
@@ -1465,18 +2138,23 @@
     frame.id = FRAME_ID;
     frame.title = "Docs style";
     frame.src = chrome.runtime.getURL("index.html");
-    frame.addEventListener("load", postState);
+    lastPostedState = null;
+    frame.addEventListener("load", () => postState(true));
     document.documentElement.appendChild(frame);
     document.documentElement.classList.add("shiki-docs-skin-active");
   }
 
   function hideFrame() {
-    if (frame) frame.hidden = true;
+    if (frame) {
+      frame.hidden = true;
+      frame.style.setProperty("display", "none", "important");
+    }
     document.documentElement.classList.remove("shiki-docs-skin-active");
   }
 
   function setEnabled(nextEnabled) {
     enabled = nextEnabled;
+    voicePassthrough = false;
     chrome.storage.local.set({ [STORAGE_KEY]: enabled });
 
     if (enabled) {
@@ -1485,11 +2163,26 @@
     } else {
       hideFrame();
       stopSync();
+      nativeControlMaskDepth = 0;
+      document.documentElement.classList.remove(NATIVE_CONTROL_MASK_CLASS);
     }
   }
 
   function toggle() {
+    if (voicePassthrough) {
+      ensureFrame();
+      startSync();
+      return;
+    }
     setEnabled(!enabled);
+  }
+
+  function suspendForProviderVoice() {
+    if (!frame) return;
+    voicePassthrough = true;
+    frame.hidden = true;
+    document.documentElement.classList.remove("shiki-docs-skin-active");
+    stopSync();
   }
 
   // Mutation-driven sync: the fixed-interval poll alone meant the document only
@@ -1588,6 +2281,7 @@
 
   function startSync() {
     stopSync();
+    if (document.hidden) return;
     syncTimer = window.setInterval(postState, SYNC_INTERVAL_MS);
     startObserver();
   }
@@ -1599,6 +2293,19 @@
     }
     stopObserver();
   }
+
+  // Background provider tabs do not need to scrape and mirror their DOM until
+  // the user returns. Resume with a forced state so the workspace catches up in
+  // the same frame without losing any provider-side changes.
+  document.addEventListener("visibilitychange", () => {
+    if (!enabled || voicePassthrough) return;
+    if (document.hidden) {
+      stopSync();
+    } else {
+      startSync();
+      postState(true);
+    }
+  });
 
   // The actual in-page sidebar anchor for a conversation, matched by href or by
   // pathname (our conversation id). Clicking it rides the host's own SPA router.
@@ -1662,6 +2369,32 @@
         "infinite-scroller",
         "message-list",
         "chat-window",
+        "main"
+      ];
+    }
+    if (host.includes("grok")) {
+      return [
+        '[data-testid*="conversation" i]',
+        "main [class*='overflow-y-auto']",
+        "main"
+      ];
+    }
+    if (host.includes("deepseek")) {
+      return [
+        '[data-testid*="conversation" i]',
+        "main [class*='overflow-y-auto']",
+        "main [class*='scroll']",
+        "main"
+      ];
+    }
+    if (host.includes("copilot") || host.includes("perplexity") || host.includes("meta.ai")
+      || host.includes("character") || host.includes("poe") || host === "pi.ai" || host === "hey.pi.ai"
+      || host.includes("mistral") || host.includes("qwen") || host.includes("kimi")) {
+      return [
+        '[data-testid*="conversation" i]',
+        '[data-testid*="messages" i]',
+        'main [class*="overflow-y-auto"]',
+        'main [class*="scroll"]',
         "main"
       ];
     }
@@ -1979,6 +2712,34 @@
         'button[aria-label*="new conversation" i]'
       ];
     }
+    if (host.includes("grok")) {
+      return [
+        'a[href="/"][aria-label*="new" i]',
+        'button[aria-label*="new chat" i]',
+        'a[aria-label*="new chat" i]',
+        'button[data-testid*="new-chat" i]'
+      ];
+    }
+    if (host.includes("deepseek")) {
+      return [
+        'a[href="/"][aria-label*="new" i]',
+        'button[aria-label*="new chat" i]',
+        'a[aria-label*="new chat" i]',
+        'button[data-testid*="new-chat" i]'
+      ];
+    }
+    if (host.includes("copilot") || host.includes("perplexity") || host.includes("meta.ai")
+      || host.includes("character") || host.includes("poe") || host === "pi.ai" || host === "hey.pi.ai"
+      || host.includes("mistral") || host.includes("qwen") || host.includes("kimi")) {
+      return [
+        'a[aria-label*="new chat" i]',
+        'button[aria-label*="new chat" i]',
+        'a[aria-label*="new conversation" i]',
+        'button[aria-label*="new conversation" i]',
+        'button[data-testid*="new-chat" i]',
+        'a[data-testid*="new-chat" i]'
+      ];
+    }
     return [];
   }
 
@@ -1986,6 +2747,17 @@
     const host = location.hostname;
     if (host.includes("claude")) return "https://claude.ai/new";
     if (host.includes("gemini")) return "https://gemini.google.com/app";
+    if (host.includes("grok")) return "https://grok.com/";
+    if (host.includes("deepseek")) return "https://chat.deepseek.com/";
+    if (host.includes("copilot")) return "https://copilot.microsoft.com/";
+    if (host.includes("perplexity")) return "https://www.perplexity.ai/";
+    if (host.includes("meta.ai")) return "https://www.meta.ai/";
+    if (host.includes("character")) return "https://character.ai/";
+    if (host.includes("poe")) return "https://poe.com/";
+    if (host === "pi.ai" || host === "hey.pi.ai") return "https://pi.ai/talk";
+    if (host.includes("mistral")) return "https://chat.mistral.ai/chat";
+    if (host.includes("qwen")) return "https://chat.qwen.ai/";
+    if (host.includes("kimi")) return "https://www.kimi.com/";
     return location.origin + "/";
   }
 
@@ -2017,7 +2789,7 @@
   }
 
   function menuOptions() {
-    return Array.from(document.querySelectorAll('[role="menuitem"], [role="option"], [role="menuitemradio"]'));
+    return capabilitySurfaceElements();
   }
 
   // Hover-open a trigger/submenu WITHOUT clicking. Hosts disagree on what opens a
@@ -2047,7 +2819,7 @@
   function modelSubmenuTrigger() {
     return menuOptions().find((el) =>
       el.getAttribute("aria-haspopup") === "menu"
-      && /gpt[-\s]?\d|opus|sonnet|haiku|gemini|\bo\d\b|more models|legacy models|other models|older models/i
+      && /gpt[-\s]?\d|fable|opus|sonnet|haiku|gemini|grok|deepseek|sonar|qwen|kimi|muse\s+spark|vibe|chat styles?|pipsqueak|dynamic|\bo\d\b|more models|legacy models|other models|older models|bots?/i
         .test((el.textContent || "").trim()));
   }
 
@@ -2058,22 +2830,18 @@
   // Submenu triggers (aria-haspopup) are excluded so we never click the row that
   // merely *opens* the model list instead of a real model.
   function findMatchingOption(labelText) {
-    const norm = normOption(labelText);
-    if (!norm) return null;
     const scored = menuOptions()
       .filter((el) => el.getAttribute("aria-haspopup") !== "menu")
-      .map((el) => ({ el, text: normOption(el.textContent) }))
-      .filter((o) => o.text);
-    const byShortest = (a, b) => a.text.length - b.text.length;
-    const passes = [
-      scored.filter((o) => o.text === norm),
-      scored.filter((o) => o.text.startsWith(norm)),
-      scored.filter((o) => o.text.includes(norm))
-    ];
-    for (const pass of passes) {
-      if (pass.length) return pass.sort(byShortest)[0].el;
-    }
-    return null;
+      .map((el) => {
+        const text = cleanText(`${el.getAttribute("aria-label") || ""} ${el.textContent || ""}`);
+        const score = ADAPTERS?.modelOptionScore
+          ? ADAPTERS.modelOptionScore(labelText, text)
+          : (normOption(text).includes(normOption(labelText)) ? 1 : 0);
+        return { el, score };
+      })
+      .filter((option) => option.score > 0)
+      .sort((a, b) => b.score - a.score);
+    return scored[0]?.el || null;
   }
 
   function clickMatchingOption(labelText) {
@@ -2094,22 +2862,34 @@
     // poll rather than fire a single timed shot. Each tick does ONE thing: ensure
     // the menu is open, click the target if visible, or open a model submenu.
     // Self-closes (Escape) when nothing matches.
-    const trigger = modelSelectors().map((sel) => document.querySelector(sel)).find(Boolean);
+    const hostLabel = location.hostname.includes("deepseek")
+      ? (/\bpro\b/i.test(label) ? "Expert" : (/\bflash\b/i.test(label) ? "Instant" : label))
+      : label;
+    // Providers can leave hidden duplicate pickers mounted between responsive
+    // layouts. Discovery already ignores those; selection must use the same rule
+    // or it opens a detached trigger and never sees the live menu.
+    const trigger = modelSelectors().map(safeQuery).find((el) => isElementVisible(el));
     if (!trigger) {
+      notifySkin("selection-result", { control: "model", ok: false, reason: "selector-not-found", label });
       postState();
       return;
     }
-    hoverOpen(trigger);
+    concealNativeControls();
+    // Use the same real activation that capability discovery already proved for
+    // this visible control. Synthetic hover/pointer events can leave the menu
+    // closed while unrelated page switches make menuOptions() look non-empty.
+    trigger.click();
 
     let tries = 0;
-    let clickedTrigger = false;
+    let clickedTrigger = true;
     // Tracks submenu rows we've tried to open: "hovered" first, then a one-shot
     // click fallback for menus (ChatGPT) that don't open on hover.
     const subState = new Map();
     const attempt = () => {
       tries += 1;
       if (tries > 14) {
-        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        settleNativeControlInteraction(trigger);
+        notifySkin("selection-result", { control: "model", ok: false, reason: "option-not-found", label });
         window.setTimeout(postState, 300);
         return;
       }
@@ -2126,7 +2906,10 @@
         return;
       }
       // 2) Click the target model as soon as it's visible.
-      if (clickMatchingOption(label)) {
+      if (clickMatchingOption(hostLabel)) {
+        settleNativeControlInteraction(trigger);
+        notifySkin("selection-result", { control: "model", ok: true, label });
+        window.setTimeout(() => discoverCapabilities(true), 650);
         window.setTimeout(postState, 400);
         return;
       }
@@ -2148,25 +2931,125 @@
     window.setTimeout(attempt, 180);
   }
 
-  function switchEffort(label) {
+  function switchEffort(label, toggle) {
     if (!label) {
       postState();
       return;
     }
-    // Same forgiving open-then-click pattern as switchModel, against the host's
-    // reasoning control. No-op (just reflects in the skin) when nothing matches.
-    const trigger = effortSelectors().map((sel) => safeQuery(sel)).find(Boolean);
+    if (location.hostname.includes("deepseek") && /deepthink|thinking/i.test(label)) {
+      const target = Array.from(document.querySelectorAll("button, [role=button], [role=switch]")).find((el) => {
+        const text = cleanText(`${el.getAttribute("aria-label") || ""} ${el.textContent || ""}`);
+        return /deepthink|thinking mode/i.test(text) && isElementVisible(el);
+      });
+      if (target) {
+        const current = target.getAttribute("aria-checked") === "true"
+          || target.getAttribute("aria-pressed") === "true"
+          || target.classList.contains("active");
+        const desired = toggle && typeof toggle === "object" ? !!toggle.on : !current;
+        if (current !== desired) target.click();
+        notifySkin("selection-result", { control: "effort", ok: true, label });
+        window.setTimeout(() => discoverCapabilities(true), 450);
+        window.setTimeout(postState, 250);
+        return;
+      }
+    }
+    // Effort lives in or beside the model picker on current provider UIs.
+    // ChatGPT exposes levels directly; Claude/Gemini commonly put them
+    // behind an Effort/Thinking level submenu. Poll both shapes and never click a
+    // fuzzy "thinking" control unless the user picked that exact toggle.
+    const trigger = effortSelectors().map(safeQuery).find((el) => isElementVisible(el));
     if (!trigger) {
+      notifySkin("selection-result", { control: "effort", ok: false, reason: "selector-not-found", label });
       postState();
       return;
     }
+    concealNativeControls();
     trigger.click();
-    window.setTimeout(() => {
-      if (!clickMatchingOption(label)) {
-        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+
+    let tries = 0;
+    let clickedTrigger = true;
+    const submenuState = new Map();
+    const desiredToggle = toggle && typeof toggle === "object" ? toggle : null;
+
+    const findToggle = () => {
+      const target = normOption(label);
+      const candidates = Array.from(document.querySelectorAll('[role="switch"], button[aria-checked], button[aria-pressed]'));
+      return candidates.find((el) => {
+        const row = el.closest('[role="menuitem"], [role="option"], [role="menuitemradio"]') || el;
+        return normOption(`${row.getAttribute("aria-label") || ""} ${row.textContent || ""}`).includes(target)
+          && isElementVisible(el);
+      }) || null;
+    };
+
+    const attempt = () => {
+      tries += 1;
+      if (tries > 16) {
+        settleNativeControlInteraction(trigger);
+        notifySkin("selection-result", { control: "effort", ok: false, reason: "option-not-found", label });
+        window.setTimeout(postState, 250);
+        return;
       }
-      window.setTimeout(postState, 300);
-    }, 220);
+
+      if (!capabilitySurfaceElements().length) {
+        if (!clickedTrigger) trigger.click();
+        clickedTrigger = false;
+        window.setTimeout(attempt, 160);
+        return;
+      }
+
+      const toggleControl = desiredToggle ? findToggle() : null;
+      if (toggleControl) {
+        const current = toggleControl.getAttribute("aria-checked") === "true"
+          || toggleControl.getAttribute("aria-pressed") === "true";
+        if (current !== !!desiredToggle.on) toggleControl.click();
+        settleNativeControlInteraction(trigger);
+        notifySkin("selection-result", { control: "effort", ok: true, label });
+        window.setTimeout(() => discoverCapabilities(true), 550);
+        window.setTimeout(postState, 300);
+        return;
+      }
+
+      if (!desiredToggle && clickMatchingOption(label)) {
+        settleNativeControlInteraction(trigger);
+        notifySkin("selection-result", { control: "effort", ok: true, label });
+        window.setTimeout(() => discoverCapabilities(true), 550);
+        window.setTimeout(postState, 300);
+        return;
+      }
+
+      const submenu = capabilitySurfaceElements().find((el) => {
+        const text = cleanText(`${el.getAttribute("aria-label") || ""} ${el.textContent || ""}`);
+        return /effort|thinking level|reasoning/i.test(text)
+          && !/low|medium|high|standard|extended|deep think/i.test(text.replace(/thinking level/ig, ""));
+      });
+      if (submenu) {
+        const state = submenuState.get(submenu);
+        if (!state) {
+          hoverOpen(submenu);
+          submenuState.set(submenu, "hovered");
+        } else if (state === "hovered" && submenu.getAttribute("aria-expanded") !== "true") {
+          submenu.click();
+          submenuState.set(submenu, "clicked");
+        }
+      }
+      window.setTimeout(attempt, 170);
+    };
+    window.setTimeout(attempt, 220);
+  }
+
+  function startVoice() {
+    const control = findVoiceControl();
+    if (!control) {
+      notifySkin("voice-result", { ok: false, reason: "voice-not-available" });
+      discoverCapabilities(true);
+      return;
+    }
+    control.click();
+    notifySkin("voice-result", { ok: true });
+    // Provider voice/live UIs render on the host page, underneath Shiki's
+    // full-screen iframe. Temporarily reveal the host without changing the saved
+    // enabled preference; the toolbar popup or keyboard shortcut restores Shiki.
+    window.setTimeout(suspendForProviderVoice, 120);
   }
 
   window.addEventListener("message", (event) => {
@@ -2175,7 +3058,10 @@
     const message = event.data || {};
     if (message.source !== SKIN_SOURCE) return;
 
-    if (message.type === "ready") beginConversationLoad();
+    if (message.type === "ready") {
+      beginConversationLoad();
+      window.setTimeout(() => discoverCapabilities(false), 500);
+    }
     if (message.type === "switch-conversation") switchConversation(message.conversationId);
     if (message.type === "load-older-history") loadOlderBatch();
     if (message.type === "load-more-conversations") loadMoreConversations();
@@ -2191,8 +3077,10 @@
     if (message.type === "select-effort") {
       // Route the exact item the user picked (a reasoning level or the toggle) to
       // the host's reasoning control, best-effort.
-      switchEffort(message.picked || message.label || message.effortLevel);
+      switchEffort(message.picked || message.label || message.effortLevel, message.toggle);
     }
+    if (message.type === "discover-capabilities") discoverCapabilities(true);
+    if (message.type === "start-voice") startVoice();
     if (message.type === "toggle-docs-style") {
       toggle();
     }
@@ -2214,21 +3102,41 @@
     }
 
     if (message?.type === "SHIKI_SYNC") {
-      postState();
-      sendResponse({ enabled, page: stateFromPage() });
+      const page = stateFromPage();
+      postState(true, page);
+      sendResponse({ enabled, page });
+    }
+
+    if (message?.type === "SHIKI_REFRESH_CAPABILITIES") {
+      discoverCapabilities(true).then((capabilities) => sendResponse({ enabled, capabilities }));
+      return true;
     }
   });
 
-  chrome.storage.local.get({ [STORAGE_KEY]: true, [PROFILE_KEY]: "", [RICH_KEY]: true, [IMAGE_CONTROL_KEY]: "composer" }, (result) => {
+  chrome.storage.local.get({ [STORAGE_KEY]: true, [PROFILE_KEY]: "", [RICH_KEY]: true, [IMAGE_CONTROL_KEY]: "composer", [CAPABILITIES_KEY]: {} }, (result) => {
     enabled = Boolean(result[STORAGE_KEY]);
     profileImage = result[PROFILE_KEY] || "";
     richFormatting = result[RICH_KEY] !== false;
     imageControl = result[IMAGE_CONTROL_KEY] === "insert" || result[IMAGE_CONTROL_KEY] === "toolbar"
       ? "insert"
       : "composer";
+    const providerName = provider().name;
+    const saved = result[CAPABILITIES_KEY] && result[CAPABILITIES_KEY][providerName];
+    const sanitized = ADAPTERS?.sanitizeCapabilitySnapshot
+      ? ADAPTERS.sanitizeCapabilitySnapshot(providerName, saved, EXTENSION_VERSION)
+      : null;
+    if (sanitized) {
+      detectedCapabilities = sanitized;
+      lastCapabilityScan = Number(sanitized.updatedAt) || 0;
+    } else if (saved) {
+      const all = { ...(result[CAPABILITIES_KEY] || {}) };
+      delete all[providerName];
+      chrome.storage.local.set({ [CAPABILITIES_KEY]: all });
+    }
     if (enabled) {
       ensureFrame();
       startSync();
+      window.setTimeout(() => discoverCapabilities(false), 900);
     }
   });
 

@@ -1,18 +1,54 @@
 const PROFILE_KEY = "shikiProfileImage";
+const STORAGE_KEY = "shikiDocsSkinEnabled";
 const RICH_KEY = "shikiRichFormatting";
 const IMAGE_CONTROL_KEY = "shikiImageControl";
 const TIERS_KEY = "shikiProviderTiers";
+const PLAN_MODE_KEY = "shikiProviderPlanModes";
+const CAPABILITIES_KEY = "shikiDetectedCapabilities";
+const ADAPTERS = globalThis.ShikiProviderAdapters || null;
+const EXTENSION_VERSION = chrome.runtime.getManifest().version;
 // Pre-1.3 single ChatGPT-Pro boolean; read once as a migration default.
 const LEGACY_CHATGPT_PRO_KEY = "shikiChatgptPro";
+const t = globalThis.ShikiI18n?.t || ((key) => key);
 // Subscription tiers per provider, lowest → highest. Mirrors PROVIDER_TIERS in
 // skin.js; each button cycles through its provider's ladder (same interaction
 // pattern as the other popup toggles).
-const PROVIDER_TIERS = {
-  ChatGPT: ["Free", "Plus", "Pro"],
-  Claude: ["Free", "Pro", "Max"],
-  Gemini: ["Free", "Advanced"]
-};
+const PROVIDER_TIERS = Object.fromEntries(
+  Object.entries(globalThis.ShikiProviderAdapters?.PROVIDERS || {})
+    .filter(([provider]) => provider !== "AI")
+    .map(([provider, config]) => [provider, config.tiers || ["Free"]])
+);
 const MAX_AVATAR_BYTES = 1024 * 1024;
+
+function renderProviderPlans() {
+  const container = document.getElementById("providerPlans");
+  if (!container) return;
+  Object.keys(PROVIDER_TIERS).forEach((provider) => {
+    const row = document.createElement("div");
+    row.className = "row";
+
+    const copy = document.createElement("span");
+    copy.className = "plan-copy";
+    const label = document.createElement("span");
+    label.textContent = t("providerPlanLabel", [provider]);
+    const detected = document.createElement("span");
+    detected.className = "detected";
+    detected.dataset.detectedProvider = provider;
+    detected.textContent = t("openSiteToDetect");
+    copy.append(label, detected);
+
+    const button = document.createElement("button");
+    button.id = `tier${provider.replace(/[^a-z0-9]/gi, "")}`;
+    button.type = "button";
+    button.dataset.provider = provider;
+    button.textContent = t("auto");
+    button.setAttribute("aria-label", t("providerPlanLabel", [provider]));
+    row.append(copy, button);
+    container.append(row);
+  });
+}
+
+renderProviderPlans();
 
 const toggleButton = document.getElementById("toggle");
 const syncButton = document.getElementById("sync");
@@ -26,8 +62,27 @@ const avatarFileInput = document.getElementById("avatarFile");
 const avatarPreview = document.getElementById("avatarPreview");
 
 async function activeTab() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  return tab;
+  // Chrome can expose the action popup as the "current window", which contains
+  // no tabs. Prefer the last focused browser window, then choose the most recent
+  // supported active tab across normal windows as a defensive fallback.
+  const queries = [
+    { active: true, lastFocusedWindow: true },
+    { active: true }
+  ];
+  for (const query of queries) {
+    const tabs = await chrome.tabs.query(query);
+    const supported = tabs
+      .filter((tab) => {
+        try {
+          return ADAPTERS?.providerForHost?.(new URL(tab.url || "").hostname) !== "AI";
+        } catch {
+          return false;
+        }
+      })
+      .sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+    if (supported[0]) return supported[0];
+  }
+  return null;
 }
 
 async function sendToActiveTab(message) {
@@ -42,25 +97,34 @@ function setStatus(message) {
 
 toggleButton.addEventListener("click", async () => {
   try {
-    const response = await sendToActiveTab({ type: "SHIKI_TOGGLE" });
-    setStatus(response?.enabled ? "Docs style enabled." : "Docs style hidden.");
+    const current = await chrome.storage.local.get({ [STORAGE_KEY]: true });
+    const enabled = !Boolean(current[STORAGE_KEY]);
+    await chrome.storage.local.set({ [STORAGE_KEY]: enabled });
+    setStatus(enabled ? t("docsEnabled") : t("docsHidden"));
   } catch {
-    setStatus("Open a supported AI chat site first.");
+    setStatus(t("nothingToSync"));
   }
+});
+
+chrome.storage.local.get({ [STORAGE_KEY]: true }, (result) => {
+  setStatus(result[STORAGE_KEY] === false ? t("docsHidden") : t("docsEnabled"));
 });
 
 syncButton.addEventListener("click", async () => {
   try {
-    const response = await sendToActiveTab({ type: "SHIKI_SYNC" });
+    const response = await sendToActiveTab({ type: "SHIKI_REFRESH_CAPABILITIES" });
     const count = response?.page?.conversations?.length || 0;
-    setStatus(`Synced ${count || "current"} conversation${count === 1 ? "" : "s"}.`);
+    const plan = response?.capabilities?.plan?.label;
+    setStatus(plan
+      ? t("detectedProviderPlan", [response.capabilities.provider, plan])
+      : t("syncedConversations", [count || 1]));
   } catch {
-    setStatus("Nothing to sync on this tab.");
+    setStatus(t("nothingToSync"));
   }
 });
 
 function reflectFormatting(on) {
-  formattingButton.textContent = on ? "On" : "Off";
+  formattingButton.textContent = on ? t("on") : t("off");
   formattingButton.setAttribute("aria-pressed", String(on));
 }
 
@@ -73,14 +137,14 @@ formattingButton.addEventListener("click", () => {
     const next = result[RICH_KEY] === false; // flip current value
     chrome.storage.local.set({ [RICH_KEY]: next }, () => {
       reflectFormatting(next);
-      setStatus(next ? "Rich formatting on." : "Rich formatting off (plain text).");
+      setStatus(next ? t("richFormattingOn") : t("richFormattingOff"));
       refreshActiveTab();
     });
   });
 });
 
 function reflectImageControl(mode) {
-  imageControlButton.textContent = normalizeImageControl(mode) === "insert" ? "Insert" : "Composer";
+  imageControlButton.textContent = normalizeImageControl(mode) === "insert" ? t("insert") : t("composer");
 }
 
 function normalizeImageControl(mode) {
@@ -97,7 +161,7 @@ imageControlButton.addEventListener("click", () => {
     const next = current === "insert" ? "composer" : "insert";
     chrome.storage.local.set({ [IMAGE_CONTROL_KEY]: next }, () => {
       reflectImageControl(next);
-      setStatus(next === "insert" ? "Use Insert menu for images." : "Image button in composer.");
+      setStatus(next === "insert" ? t("useInsertImages") : t("imageButtonComposer"));
       refreshActiveTab();
     });
   });
@@ -117,36 +181,81 @@ function normalizeTiers(stored, legacyPro) {
   return tiers;
 }
 
-function reflectTiers(tiers) {
+function normalizePlanModes(stored) {
+  const modes = {};
+  Object.keys(PROVIDER_TIERS).forEach((provider) => {
+    const options = ["Auto", ...PROVIDER_TIERS[provider]];
+    const raw = stored && typeof stored === "object" ? String(stored[provider] || "Auto") : "Auto";
+    modes[provider] = options.find((mode) => mode.toLowerCase() === raw.toLowerCase()) || "Auto";
+  });
+  return modes;
+}
+
+function reflectPlans(tiers, modes, capabilities) {
   tierButtons.forEach((button) => {
-    button.textContent = tiers[button.dataset.provider] || "Free";
+    const provider = button.dataset.provider;
+    const mode = modes[provider] || "Auto";
+    const detected = capabilities?.[provider]?.plan?.label || t("openSiteToDetect");
+    button.textContent = mode === "Auto" ? t("auto") : (tiers[provider] || mode);
+    button.setAttribute("aria-label", `${t("providerPlanLabel", [provider])}: ${button.textContent}. ${t("detectedValue", [detected])}.`);
+    const detail = document.querySelector(`[data-detected-provider="${provider}"]`);
+    if (detail) detail.textContent = t("detectedValue", [detected]);
   });
 }
 
-chrome.storage.local.get({ [TIERS_KEY]: null, [LEGACY_CHATGPT_PRO_KEY]: false }, (result) => {
+function sanitizeCapabilities(capabilities) {
+  const sanitized = {};
+  if (!capabilities || typeof capabilities !== "object") return sanitized;
+  Object.entries(capabilities).forEach(([provider, snapshot]) => {
+    const accepted = ADAPTERS?.sanitizeCapabilitySnapshot
+      ? ADAPTERS.sanitizeCapabilitySnapshot(provider, snapshot, EXTENSION_VERSION)
+      : snapshot;
+    if (accepted) sanitized[provider] = accepted;
+  });
+  return sanitized;
+}
+
+chrome.storage.local.get({ [TIERS_KEY]: null, [LEGACY_CHATGPT_PRO_KEY]: false, [PLAN_MODE_KEY]: {}, [CAPABILITIES_KEY]: {} }, (result) => {
   const tiers = normalizeTiers(result[TIERS_KEY], result[LEGACY_CHATGPT_PRO_KEY] === true);
-  reflectTiers(tiers);
+  const modes = normalizePlanModes(result[PLAN_MODE_KEY]);
+  reflectPlans(tiers, modes, sanitizeCapabilities(result[CAPABILITIES_KEY]));
   // One-time migration from the old ChatGPT-Pro toggle to explicit tiers.
   if (!result[TIERS_KEY] || typeof result[TIERS_KEY] !== "object") {
     chrome.storage.local.set({ [TIERS_KEY]: tiers });
+  }
+  if (!result[PLAN_MODE_KEY] || typeof result[PLAN_MODE_KEY] !== "object") {
+    chrome.storage.local.set({ [PLAN_MODE_KEY]: modes });
   }
 });
 
 tierButtons.forEach((button) => {
   button.addEventListener("click", () => {
     const provider = button.dataset.provider;
-    const options = PROVIDER_TIERS[provider];
-    if (!options) return;
-    chrome.storage.local.get({ [TIERS_KEY]: null, [LEGACY_CHATGPT_PRO_KEY]: false }, (result) => {
+    const options = ["Auto", ...(PROVIDER_TIERS[provider] || [])];
+    if (options.length < 2) return;
+    chrome.storage.local.get({ [TIERS_KEY]: null, [LEGACY_CHATGPT_PRO_KEY]: false, [PLAN_MODE_KEY]: {}, [CAPABILITIES_KEY]: {} }, (result) => {
       const tiers = normalizeTiers(result[TIERS_KEY], result[LEGACY_CHATGPT_PRO_KEY] === true);
-      const next = options[(options.indexOf(tiers[provider]) + 1) % options.length];
-      tiers[provider] = next;
-      chrome.storage.local.set({ [TIERS_KEY]: tiers }, () => {
-        reflectTiers(tiers);
-        setStatus(`${provider} plan set to ${next}.`);
+      const modes = normalizePlanModes(result[PLAN_MODE_KEY]);
+      const next = options[(options.indexOf(modes[provider]) + 1) % options.length];
+      modes[provider] = next;
+      if (next !== "Auto") tiers[provider] = next;
+      chrome.storage.local.set({ [TIERS_KEY]: tiers, [PLAN_MODE_KEY]: modes }, () => {
+        reflectPlans(tiers, modes, sanitizeCapabilities(result[CAPABILITIES_KEY]));
+        setStatus(next === "Auto" ? t("providerAutoControls", [provider]) : t("providerFallback", [provider, next]));
         refreshActiveTab();
       });
     });
+  });
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || (!changes[CAPABILITIES_KEY] && !changes[PLAN_MODE_KEY] && !changes[TIERS_KEY])) return;
+  chrome.storage.local.get({ [TIERS_KEY]: null, [LEGACY_CHATGPT_PRO_KEY]: false, [PLAN_MODE_KEY]: {}, [CAPABILITIES_KEY]: {} }, (result) => {
+    reflectPlans(
+      normalizeTiers(result[TIERS_KEY], result[LEGACY_CHATGPT_PRO_KEY] === true),
+      normalizePlanModes(result[PLAN_MODE_KEY]),
+      sanitizeCapabilities(result[CAPABILITIES_KEY])
+    );
   });
 });
 
@@ -174,11 +283,11 @@ avatarFileInput.addEventListener("change", () => {
   avatarFileInput.value = "";
   if (!file) return;
   if (!file.type.startsWith("image/")) {
-    setStatus("Choose an image file.");
+    setStatus(t("chooseImage"));
     return;
   }
   if (file.size > MAX_AVATAR_BYTES) {
-    setStatus("Image too large (max 1 MB).");
+    setStatus(t("imageTooLarge"));
     return;
   }
 
@@ -186,23 +295,23 @@ avatarFileInput.addEventListener("change", () => {
   reader.onload = () => {
     const dataUrl = String(reader.result || "");
     if (!/^data:image\//i.test(dataUrl)) {
-      setStatus("Could not read that image.");
+      setStatus(t("imageReadFailed"));
       return;
     }
     chrome.storage.local.set({ [PROFILE_KEY]: dataUrl }, () => {
       showAvatarPreview(dataUrl);
-      setStatus("Profile picture updated.");
+      setStatus(t("profileUpdated"));
       refreshActiveTab();
     });
   };
-  reader.onerror = () => setStatus("Could not read that image.");
+  reader.onerror = () => setStatus(t("imageReadFailed"));
   reader.readAsDataURL(file);
 });
 
 resetAvatarButton.addEventListener("click", () => {
   chrome.storage.local.set({ [PROFILE_KEY]: "" }, () => {
     showAvatarPreview("");
-    setStatus("Profile picture reset.");
+    setStatus(t("profileReset"));
     refreshActiveTab();
   });
 });

@@ -1,0 +1,107 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const test = require("node:test");
+
+const root = path.resolve(__dirname, "..");
+const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
+const manifest = JSON.parse(read("manifest.json"));
+const pkg = JSON.parse(read("package.json"));
+const lock = JSON.parse(read("package-lock.json"));
+
+function loadAdapters() {
+  const context = vm.createContext({});
+  vm.runInContext(read("provider-adapters.js"), context, { filename: "provider-adapters.js" });
+  return context.ShikiProviderAdapters;
+}
+
+const adapters = loadAdapters();
+const providerEntries = Object.entries(adapters.PROVIDERS).filter(([name]) => name !== "AI");
+const adapterHosts = providerEntries.flatMap(([, config]) => Array.from(config.hosts)).sort();
+const permissionHosts = manifest.host_permissions.map((pattern) => new URL(pattern.replace("*", "")).hostname).sort();
+
+test("all manifest host lists are identical", () => {
+  const contentMatches = manifest.content_scripts[0].matches.slice().sort();
+  const resourceMatches = manifest.web_accessible_resources[0].matches.slice().sort();
+  assert.deepEqual(contentMatches, manifest.host_permissions.slice().sort());
+  assert.deepEqual(resourceMatches, manifest.host_permissions.slice().sort());
+});
+
+test("v1.5 release metadata is internally consistent", () => {
+  assert.equal(manifest.version, "1.5.0");
+  assert.equal(pkg.version, manifest.version);
+  assert.equal(lock.version, manifest.version);
+  assert.equal(lock.packages[""].version, manifest.version);
+  assert.match(read("README.md"), /GitHub%20release-v1\.5\.0/);
+  assert.match(read("README.md"), /releases\/download\/v1\.5\.0\/shiki-chrome-webstore-v1\.5\.0\.zip/);
+  assert.match(read("docs/chrome-webstore-listing.md"), /Candidate version:\s*\n\s*1\.5\.0/);
+  assert.match(read("docs/chrome-webstore-prep.md"), /Next candidate: `1\.5\.0`/);
+});
+
+test("manifest hosts exactly match provider adapters", () => {
+  assert.deepEqual(permissionHosts, adapterHosts);
+  assert.equal(providerEntries.length, 14);
+  const bridge = read("content.js");
+  adapterHosts.forEach((host) => assert.match(bridge, new RegExp(`"${host.replace(/\./g, "\\.")}"\\s*:`)));
+});
+
+test("popup exposes every provider and no stale provider", () => {
+  const popup = read("popup.js");
+  assert.match(popup, /Object\.keys\(PROVIDER_TIERS\)\.forEach/);
+  assert.match(popup, /button\.dataset\.provider = provider/);
+});
+
+test("shared adapter loads before provider consumers", () => {
+  assert.deepEqual(manifest.content_scripts[0].js.slice(0, 2), ["provider-adapters.js", "content.js"]);
+  assert.ok(read("index.html").indexOf('src="provider-adapters.js') < read("index.html").indexOf('src="skin.js'));
+  assert.ok(read("index.html").indexOf('src="i18n.js') < read("index.html").indexOf('src="skin.js'));
+  assert.ok(read("popup.html").indexOf('src="provider-adapters.js') < read("popup.html").indexOf('src="popup.js'));
+  assert.ok(read("popup.html").indexOf('src="i18n.js') < read("popup.html").indexOf('src="popup.js'));
+});
+
+test("public disclosures mention every supported host", () => {
+  const publicCopy = [read("README.md"), read("PRIVACY.md"), read("docs/chrome-webstore-listing.md")].join("\n");
+  adapterHosts.forEach((host) => assert.match(publicCopy, new RegExp(host.replace(/\./g, "\\."))));
+});
+
+test("next-batch branding states fourteen AI chats", () => {
+  assert.match(read("scripts/generate-store-assets.mjs"), /14 AI chats\. One/);
+});
+
+test("all native locales contain the same complete message catalog", () => {
+  assert.equal(manifest.default_locale, "en");
+  const locales = ["en", "es", "fr", "de", "pt_BR", "ja", "ko", "zh_CN", "zh_TW"];
+  const english = JSON.parse(read("_locales/en/messages.json"));
+  locales.forEach((locale) => {
+    const messages = JSON.parse(read(`_locales/${locale}/messages.json`));
+    assert.deepEqual(Object.keys(messages).sort(), Object.keys(english).sort(), `${locale} message keys`);
+    Object.values(messages).forEach((entry) => assert.ok(entry.message));
+  });
+  assert.equal(manifest.name, "__MSG_extensionName__");
+  assert.equal(manifest.description, "__MSG_extensionDescription__");
+
+  const referenced = new Set();
+  [read("popup.html"), read("index.html")].forEach((html) => {
+    for (const match of html.matchAll(/data-i18n(?:-[a-z-]+)?="([^"]+)"/g)) referenced.add(match[1]);
+  });
+  [read("popup.js"), read("skin.js")].forEach((source) => {
+    for (const match of source.matchAll(/\bt\("([^"]+)"/g)) referenced.add(match[1]);
+  });
+  referenced.forEach((key) => assert.ok(english[key], `missing locale message ${key}`));
+});
+
+test("package includes native localization runtime and catalogs", () => {
+  const script = read("scripts/package-webstore.sh");
+  assert.match(script, /_locales/);
+  assert.match(read("scripts/optimize-webstore.mjs"), /i18n\.js/);
+});
+
+test("capability snapshots are cleared on update and versioned in page state", () => {
+  assert.match(read("background.js"), /reason === "update"/);
+  assert.match(read("background.js"), /remove\("shikiDetectedCapabilities"\)/);
+  assert.match(read("content.js"), /schemaVersion:\s*CAPABILITY_SCHEMA_VERSION/);
+  assert.match(read("content.js"), /extensionVersion:\s*EXTENSION_VERSION/);
+  assert.match(read("skin.js"), /sanitizeCapabilitySnapshot/);
+  assert.match(read("popup.js"), /sanitizeCapabilitySnapshot/);
+});

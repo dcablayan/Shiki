@@ -1,6 +1,6 @@
 # Shiki Privacy Policy
 
-Last updated: June 19, 2026
+Last updated: July 9, 2026
 
 Shiki is a browser extension from Lapetus Software that changes the local interface of supported AI chat websites. It has no Shiki account system, backend, analytics, ads, or telemetry.
 
@@ -8,7 +8,9 @@ Shiki is a browser extension from Lapetus Software that changes the local interf
 
 Shiki handles data from supported AI chat pages so it can render and control the document-style workspace in your browser. This can include conversation titles, message text, model labels, image URLs or image data already present on the page, and page controls needed to switch chats or submit prompts.
 
-Shiki also handles data you provide directly to the extension, including prompts typed into Shiki's composer, images attached through Shiki before sending, a custom profile picture if you set one, and local organization settings such as pinned chats, aliases, hidden chats, display mode, and formatting preferences.
+Shiki also handles data you provide directly to the extension, including prompts typed into Shiki's composer, images attached through Shiki before sending, a custom profile picture if you set one, and local organization settings such as pinned chats, aliases, hidden chats, display mode, formatting preferences, and provider plan fallbacks.
+
+Shiki reads the model, reasoning, plan, and voice controls exposed by the signed-in AI page to determine which choices the account can use. The locally stored snapshot contains only normalized capability labels and detection metadata; raw menu/account text is discarded after detection. Shiki does not query billing APIs or send subscription information to Lapetus Software.
 
 ## How Shiki uses data
 
@@ -32,7 +34,7 @@ Shiki does not allow Lapetus Software or any Shiki operator to read your convers
 
 ## Third-party services
 
-Shiki works only on the supported AI chat domains declared by the extension: `chatgpt.com`, `chat.openai.com`, `claude.ai`, and `gemini.google.com`. Those services are operated by their respective providers and are governed by their own terms and privacy policies. Shiki does not control how those services process data you enter into their websites.
+Shiki works only on the supported AI chat domains declared by the extension: `chatgpt.com`, `chat.openai.com`, `claude.ai`, `gemini.google.com`, `grok.com`, `chat.deepseek.com`, `copilot.microsoft.com`, `www.perplexity.ai`, `www.meta.ai`, `meta.ai`, `character.ai`, `poe.com`, `pi.ai`, `hey.pi.ai`, `chat.mistral.ai`, `chat.qwen.ai`, and `www.kimi.com`. Those services are operated by their respective providers and are governed by their own terms and privacy policies. Shiki does not control how those services process data you enter into their websites.
 
 ## Limited Use statement
 

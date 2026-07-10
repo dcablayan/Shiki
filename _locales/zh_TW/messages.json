@@ -1,0 +1,257 @@
+{
+  "extensionName": {
+    "message": "Shiki AI 文件風格"
+  },
+  "extensionDescription": {
+    "message": "適用於 14 家主流 AI 聊天服務的多語言文件工作區，並依帳戶可用功能提供相應控制項。"
+  },
+  "actionTitle": {
+    "message": "Shiki 文件風格"
+  },
+  "commandToggleDescription": {
+    "message": "切換文件風格"
+  },
+  "popupTitle": {
+    "message": "Shiki 文件風格"
+  },
+  "docsStyle": {
+    "message": "文件風格"
+  },
+  "toggle": {
+    "message": "切換"
+  },
+  "planControlScan": {
+    "message": "偵測方案與控制項"
+  },
+  "detect": {
+    "message": "偵測"
+  },
+  "richFormatting": {
+    "message": "豐富格式"
+  },
+  "on": {
+    "message": "開啟"
+  },
+  "off": {
+    "message": "關閉"
+  },
+  "imageButton": {
+    "message": "圖片按鈕"
+  },
+  "composer": {
+    "message": "輸入區"
+  },
+  "insert": {
+    "message": "插入"
+  },
+  "providerPlans": {
+    "message": "服務方案（14）"
+  },
+  "providerPlanLabel": {
+    "message": "$1 方案"
+  },
+  "openSiteToDetect": {
+    "message": "開啟網站後偵測"
+  },
+  "auto": {
+    "message": "自動"
+  },
+  "detectedValue": {
+    "message": "偵測到：$1"
+  },
+  "profilePicture": {
+    "message": "個人資料相片"
+  },
+  "change": {
+    "message": "變更"
+  },
+  "reset": {
+    "message": "重設"
+  },
+  "readySupportedPages": {
+    "message": "已可在支援的 AI 頁面使用。"
+  },
+  "docsEnabled": {
+    "message": "已啟用文件風格。"
+  },
+  "docsHidden": {
+    "message": "已隱藏文件風格。"
+  },
+  "openSupportedSite": {
+    "message": "請先開啟支援的 AI 聊天網站。"
+  },
+  "detectedProviderPlan": {
+    "message": "偵測到 $1：$2。"
+  },
+  "syncedConversations": {
+    "message": "已同步 $1 個對話。"
+  },
+  "nothingToSync": {
+    "message": "此分頁沒有可同步的內容。"
+  },
+  "richFormattingOn": {
+    "message": "已開啟豐富格式。"
+  },
+  "richFormattingOff": {
+    "message": "已關閉豐富格式（純文字）。"
+  },
+  "useInsertImages": {
+    "message": "使用「插入」選單加入圖片。"
+  },
+  "imageButtonComposer": {
+    "message": "在輸入區顯示圖片按鈕。"
+  },
+  "providerAutoControls": {
+    "message": "$1 將使用偵測到的控制項。"
+  },
+  "providerFallback": {
+    "message": "已將 $1 備援設定為 $2。"
+  },
+  "chooseImage": {
+    "message": "請選擇圖片檔案。"
+  },
+  "imageTooLarge": {
+    "message": "圖片太大（最大 1 MB）。"
+  },
+  "imageReadFailed": {
+    "message": "無法讀取該圖片。"
+  },
+  "profileUpdated": {
+    "message": "已更新個人資料相片。"
+  },
+  "profileReset": {
+    "message": "已重設個人資料相片。"
+  },
+  "conversationName": {
+    "message": "對話名稱"
+  },
+  "workspaceLabel": {
+    "message": "文件風格 AI 聊天工作區"
+  },
+  "documentMenu": {
+    "message": "文件選單"
+  },
+  "file": {
+    "message": "檔案"
+  },
+  "edit": {
+    "message": "編輯"
+  },
+  "view": {
+    "message": "檢視"
+  },
+  "format": {
+    "message": "格式"
+  },
+  "tools": {
+    "message": "工具"
+  },
+  "extensions": {
+    "message": "擴充功能"
+  },
+  "help": {
+    "message": "說明"
+  },
+  "share": {
+    "message": "共用"
+  },
+  "hideDocsStyle": {
+    "message": "隱藏文件風格"
+  },
+  "changeProfilePicture": {
+    "message": "變更個人資料相片"
+  },
+  "documentToolbar": {
+    "message": "文件工具列"
+  },
+  "search": {
+    "message": "搜尋"
+  },
+  "undo": {
+    "message": "復原"
+  },
+  "redo": {
+    "message": "重做"
+  },
+  "print": {
+    "message": "列印"
+  },
+  "normalText": {
+    "message": "一般文字"
+  },
+  "paragraphStyle": {
+    "message": "段落樣式"
+  },
+  "font": {
+    "message": "字型"
+  },
+  "newChat": {
+    "message": "新聊天"
+  },
+  "selectModel": {
+    "message": "選擇模型"
+  },
+  "searchChats": {
+    "message": "搜尋聊天"
+  },
+  "conversationSwitcher": {
+    "message": "對話切換器"
+  },
+  "switchCurrentConversation": {
+    "message": "切換至目前對話"
+  },
+  "tabOne": {
+    "message": "分頁 1"
+  },
+  "pin": {
+    "message": "固定"
+  },
+  "moreOptions": {
+    "message": "更多選項"
+  },
+  "conversationDocument": {
+    "message": "對話文件"
+  },
+  "thinking": {
+    "message": "思考中…"
+  },
+  "addPhoto": {
+    "message": "新增相片"
+  },
+  "message": {
+    "message": "訊息"
+  },
+  "typeMessage": {
+    "message": "輸入訊息，然後按 Enter 傳送"
+  },
+  "openProviderVoice": {
+    "message": "開啟服務方語音模式"
+  },
+  "collapseSidePanel": {
+    "message": "收合側邊面板"
+  },
+  "noReasoningOptions": {
+    "message": "沒有推理選項"
+  },
+  "reasoning": {
+    "message": "推理"
+  },
+  "rename": {
+    "message": "重新命名"
+  },
+  "renameChat": {
+    "message": "重新命名聊天"
+  },
+  "unpin": {
+    "message": "取消固定"
+  },
+  "pinned": {
+    "message": "已固定"
+  },
+  "openProviderVoiceFor": {
+    "message": "開啟 $1 語音模式"
+  },
+  "voiceUnavailable": {
+    "message": "此帳戶無法使用語音模式。"
+  }
+}

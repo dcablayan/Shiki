@@ -10,7 +10,7 @@ Shiki - AI Chat Document View
 
 Short description:
 
-Turn supported AI chat pages into a focused document workspace in your browser.
+Turn 14 leading AI chat experiences into one multilingual document workspace.
 
 Category:
 
@@ -18,7 +18,8 @@ Productivity
 
 Language:
 
-English
+English, Spanish, French, German, Portuguese (Brazil), Japanese, Korean,
+Chinese (Simplified), and Chinese (Traditional)
 
 Support email:
 
@@ -28,9 +29,9 @@ Publisher/developer display:
 
 Lapetus Software
 
-Public version:
+Candidate version:
 
-1.3.0
+1.5.0
 
 Homepage/support URL:
 
@@ -42,7 +43,7 @@ https://github.com/dcablayan/Shiki/blob/main/PRIVACY.md
 
 ## Detailed description
 
-Shiki turns supported AI chat pages into a focused document workspace directly in Chrome. It adds a clean writing surface, conversation sidebar, rich message formatting, image support, and local-only chat organization while the original site stays underneath.
+Shiki turns 14 supported AI chat experiences into a focused, multilingual document workspace directly in Chrome. It adds a clean writing surface, conversation sidebar, rich message formatting, image support, and local-only chat organization while the original site stays underneath.
 
 Core features:
 
@@ -51,7 +52,9 @@ Core features:
 - Send prompts from the document composer through the AI site's real composer.
 - Preserve rich formatting for headings, lists, code blocks, links, quotes, tables, and images.
 - Attach images to supported AI chats from the document workspace.
-- Choose per-provider plan tiers so Shiki only offers model and reasoning options that match the selected plan.
+- Detect the provider controls available to the signed-in account and offer only the models, modes, bots, chat styles, and reasoning choices the page exposes; manual plan fallbacks remain available.
+- Open the provider's own voice or live mode from the document composer when the account exposes that control.
+- Use Shiki in nine native interface locales, selected automatically from Chrome's UI language.
 - Pin, rename, or hide chats locally without modifying or deleting anything on the AI provider.
 - Store preferences locally in Chrome.
 
@@ -75,7 +78,7 @@ Shiki handles website content and user-provided content from supported AI chat p
 
 Permission justification:
 
-`storage`: Used to save the enabled state, formatting preferences, image-button preference, local chat pins/aliases/hidden-chat settings, and optional custom profile picture in Chrome local extension storage.
+`storage`: Used to save the enabled state, formatting preferences, image-button preference, local chat pins/aliases/hidden-chat settings, optional custom profile picture, plan fallbacks, and locally detected provider capabilities in Chrome local extension storage.
 
 Host permissions:
 
@@ -85,18 +88,42 @@ Host permissions:
 
 `https://gemini.google.com/*`: Required to run Shiki on Gemini pages, read the visible conversation UI, render the document workspace, switch conversations, and submit user-requested prompts or image attachments through the page's own composer.
 
+`https://grok.com/*`: Required to run Shiki on Grok pages, read the visible conversation UI and available modes, render the document workspace, switch conversations, and submit user-requested prompts or image attachments through the page's own composer.
+
+`https://chat.deepseek.com/*`: Required to run Shiki on DeepSeek pages, read the visible conversation UI and available models/modes, render the document workspace, switch conversations, and submit user-requested prompts or image attachments through the page's own composer.
+
+`https://copilot.microsoft.com/*`: Required to run Shiki on Microsoft Copilot, read visible conversations and response modes, render the document workspace, and submit user-requested prompts or attachments through Copilot's own composer.
+
+`https://www.perplexity.ai/*`: Required to run Shiki on Perplexity, read visible threads, model/search-mode controls, render the document workspace, and submit user-requested prompts or attachments through Perplexity's own composer.
+
+`https://www.meta.ai/*` and `https://meta.ai/*`: Required to run Shiki on Meta AI, read visible conversations and available modes, render the document workspace, and submit user-requested prompts or attachments through Meta AI's own composer.
+
+`https://character.ai/*`: Required to run Shiki on Character.AI, read the visible character conversation and available chat-style controls, render the document workspace, and submit user-requested messages or attachments through Character.AI's own composer.
+
+`https://poe.com/*`: Required to run Shiki on Poe, read visible bot conversations and bot/model controls, render the document workspace, and submit user-requested prompts or attachments through Poe's own composer.
+
+`https://pi.ai/*` and `https://hey.pi.ai/*`: Required to run Shiki on Pi, read the visible Pi conversation, render the document workspace, and submit user-requested messages through Pi's own composer. Shiki does not invent a model selector for this assistant-based service.
+
+`https://chat.mistral.ai/*`: Required to run Shiki on Mistral Vibe (formerly Le Chat), read visible conversations and Vibe modes, render the document workspace, and submit user-requested prompts or attachments through the site's own composer.
+
+`https://chat.qwen.ai/*`: Required to run Shiki on Qwen Chat, read visible conversations and available Qwen model/mode controls, render the document workspace, and submit user-requested prompts or attachments through Qwen's own composer.
+
+`https://www.kimi.com/*`: Required to run Shiki on Kimi, read visible conversations and Kimi model/agent controls, render the document workspace, and submit user-requested prompts or attachments through Kimi's own composer.
+
 ## Test instructions
 
 Shiki does not require a Shiki account. To test:
 
 1. Install the extension.
-2. Open `https://chatgpt.com`, `https://claude.ai`, or `https://gemini.google.com`.
+2. Open one supported service: `https://chatgpt.com`, `https://claude.ai`, `https://gemini.google.com`, `https://grok.com`, `https://chat.deepseek.com`, `https://copilot.microsoft.com`, `https://www.perplexity.ai`, `https://www.meta.ai`, `https://character.ai`, `https://poe.com`, `https://pi.ai`, `https://chat.mistral.ai`, `https://chat.qwen.ai`, or `https://www.kimi.com`.
 3. Sign in with a reviewer-owned account for that AI provider.
 4. Open any existing or new conversation.
 5. Confirm Shiki displays the conversation as a document workspace.
-6. Use the extension popup to toggle the workspace, sync the conversation, and toggle rich formatting.
+6. Use the extension popup to toggle the workspace, run plan/control detection, and toggle rich formatting.
 7. Type a short test prompt in the Shiki composer and press Enter. Confirm the prompt is submitted through the AI site's normal composer.
 8. Use the sidebar to switch conversations if the account has multiple chats.
+9. If the provider exposes voice/live on web, use the microphone button and confirm the provider's own voice UI opens.
+10. Change Chrome's UI language to a listed locale and restart Chrome; confirm the extension name, popup, workspace navigation, composer, and accessibility labels use that locale.
 
 If testing paid-provider-only model options, use an account that already has access to those provider features. Shiki does not bypass provider account restrictions.
 

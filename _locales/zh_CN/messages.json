@@ -1,0 +1,257 @@
+{
+  "extensionName": {
+    "message": "Shiki AI 文档风格"
+  },
+  "extensionDescription": {
+    "message": "面向 14 家主流 AI 聊天服务的多语言文档工作区，可根据账号能力提供相应控件。"
+  },
+  "actionTitle": {
+    "message": "Shiki 文档风格"
+  },
+  "commandToggleDescription": {
+    "message": "切换文档风格"
+  },
+  "popupTitle": {
+    "message": "Shiki 文档风格"
+  },
+  "docsStyle": {
+    "message": "文档风格"
+  },
+  "toggle": {
+    "message": "切换"
+  },
+  "planControlScan": {
+    "message": "检测套餐和控件"
+  },
+  "detect": {
+    "message": "检测"
+  },
+  "richFormatting": {
+    "message": "富文本格式"
+  },
+  "on": {
+    "message": "开启"
+  },
+  "off": {
+    "message": "关闭"
+  },
+  "imageButton": {
+    "message": "图片按钮"
+  },
+  "composer": {
+    "message": "输入框"
+  },
+  "insert": {
+    "message": "插入"
+  },
+  "providerPlans": {
+    "message": "服务套餐（14）"
+  },
+  "providerPlanLabel": {
+    "message": "$1 套餐"
+  },
+  "openSiteToDetect": {
+    "message": "打开网站后检测"
+  },
+  "auto": {
+    "message": "自动"
+  },
+  "detectedValue": {
+    "message": "检测到：$1"
+  },
+  "profilePicture": {
+    "message": "个人资料图片"
+  },
+  "change": {
+    "message": "更改"
+  },
+  "reset": {
+    "message": "重置"
+  },
+  "readySupportedPages": {
+    "message": "已可在受支持的 AI 页面上使用。"
+  },
+  "docsEnabled": {
+    "message": "已启用文档风格。"
+  },
+  "docsHidden": {
+    "message": "已隐藏文档风格。"
+  },
+  "openSupportedSite": {
+    "message": "请先打开受支持的 AI 聊天网站。"
+  },
+  "detectedProviderPlan": {
+    "message": "检测到 $1：$2。"
+  },
+  "syncedConversations": {
+    "message": "已同步 $1 个对话。"
+  },
+  "nothingToSync": {
+    "message": "此标签页没有可同步的内容。"
+  },
+  "richFormattingOn": {
+    "message": "已开启富文本格式。"
+  },
+  "richFormattingOff": {
+    "message": "已关闭富文本格式（纯文本）。"
+  },
+  "useInsertImages": {
+    "message": "使用“插入”菜单添加图片。"
+  },
+  "imageButtonComposer": {
+    "message": "在输入框中显示图片按钮。"
+  },
+  "providerAutoControls": {
+    "message": "$1 将使用检测到的控件。"
+  },
+  "providerFallback": {
+    "message": "已将 $1 后备设置为 $2。"
+  },
+  "chooseImage": {
+    "message": "请选择图片文件。"
+  },
+  "imageTooLarge": {
+    "message": "图片过大（最大 1 MB）。"
+  },
+  "imageReadFailed": {
+    "message": "无法读取该图片。"
+  },
+  "profileUpdated": {
+    "message": "已更新个人资料图片。"
+  },
+  "profileReset": {
+    "message": "已重置个人资料图片。"
+  },
+  "conversationName": {
+    "message": "对话名称"
+  },
+  "workspaceLabel": {
+    "message": "文档风格 AI 聊天工作区"
+  },
+  "documentMenu": {
+    "message": "文档菜单"
+  },
+  "file": {
+    "message": "文件"
+  },
+  "edit": {
+    "message": "编辑"
+  },
+  "view": {
+    "message": "查看"
+  },
+  "format": {
+    "message": "格式"
+  },
+  "tools": {
+    "message": "工具"
+  },
+  "extensions": {
+    "message": "扩展程序"
+  },
+  "help": {
+    "message": "帮助"
+  },
+  "share": {
+    "message": "共享"
+  },
+  "hideDocsStyle": {
+    "message": "隐藏文档风格"
+  },
+  "changeProfilePicture": {
+    "message": "更改个人资料图片"
+  },
+  "documentToolbar": {
+    "message": "文档工具栏"
+  },
+  "search": {
+    "message": "搜索"
+  },
+  "undo": {
+    "message": "撤销"
+  },
+  "redo": {
+    "message": "重做"
+  },
+  "print": {
+    "message": "打印"
+  },
+  "normalText": {
+    "message": "普通文本"
+  },
+  "paragraphStyle": {
+    "message": "段落样式"
+  },
+  "font": {
+    "message": "字体"
+  },
+  "newChat": {
+    "message": "新建聊天"
+  },
+  "selectModel": {
+    "message": "选择模型"
+  },
+  "searchChats": {
+    "message": "搜索聊天"
+  },
+  "conversationSwitcher": {
+    "message": "对话切换器"
+  },
+  "switchCurrentConversation": {
+    "message": "切换到当前对话"
+  },
+  "tabOne": {
+    "message": "标签页 1"
+  },
+  "pin": {
+    "message": "固定"
+  },
+  "moreOptions": {
+    "message": "更多选项"
+  },
+  "conversationDocument": {
+    "message": "对话文档"
+  },
+  "thinking": {
+    "message": "思考中…"
+  },
+  "addPhoto": {
+    "message": "添加照片"
+  },
+  "message": {
+    "message": "消息"
+  },
+  "typeMessage": {
+    "message": "输入消息，然后按 Enter 发送"
+  },
+  "openProviderVoice": {
+    "message": "打开服务方语音模式"
+  },
+  "collapseSidePanel": {
+    "message": "收起侧边栏"
+  },
+  "noReasoningOptions": {
+    "message": "没有推理选项"
+  },
+  "reasoning": {
+    "message": "推理"
+  },
+  "rename": {
+    "message": "重命名"
+  },
+  "renameChat": {
+    "message": "重命名聊天"
+  },
+  "unpin": {
+    "message": "取消固定"
+  },
+  "pinned": {
+    "message": "已固定"
+  },
+  "openProviderVoiceFor": {
+    "message": "打开 $1 语音模式"
+  },
+  "voiceUnavailable": {
+    "message": "此账号无法使用语音模式。"
+  }
+}

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-i18n-root>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -670,6 +670,22 @@
       color: #5f6368;
     }
 
+    /* Subtle plan flag: a small amber dot shown when the host reports a model
+       outside the subscription tier selected in the popup. Details live in the
+       button's tooltip/aria-label; the dot itself stays quiet. */
+    .model-tier-flag {
+      width: 7px;
+      height: 7px;
+      flex: 0 0 auto;
+      border-radius: 50%;
+      background: #f29900;
+      margin-left: -2px;
+    }
+
+    .model-tier-flag[hidden] {
+      display: none;
+    }
+
     .tabs-title-row {
       height: 36px;
       display: flex;
@@ -984,7 +1000,8 @@
       gap: 10px;
     }
 
-    .composer-attach {
+    .composer-attach,
+    .composer-voice {
       flex: 0 0 auto;
       width: 34px;
       height: 34px;
@@ -997,18 +1014,26 @@
       transition: background 0.12s ease, color 0.12s ease;
     }
 
-    .composer-attach:hover {
+    .composer-attach:hover,
+    .composer-voice:hover {
       background: #eef3f9;
       color: #0b57d0;
     }
 
-    .composer-attach[hidden] {
+    .composer-attach[hidden],
+    .composer-voice[hidden] {
       display: none;
     }
 
-    .composer-attach .icon {
+    .composer-attach .icon,
+    .composer-voice .icon {
       width: 22px;
       height: 22px;
+    }
+
+    .composer-voice:disabled {
+      cursor: default;
+      opacity: 0.45;
     }
 
     .composer-row .prompt-line {
@@ -1066,20 +1091,35 @@
       color: #202124;
     }
 
-    /* User prompts: light grey fill + italic; kept flat and understated. */
+    /* User prompts: light grey fill, kept flat and understated. Plain prose stays
+       italic (the original feel); formatted blocks render upright so headings,
+       code, lists, and tables read cleanly. */
     .document-transcript .msg[data-author="user"] {
       margin: 0 0 22px;
       padding: 12px 16px;
       background: #f4f5f6;
       color: #3c4043;
-      font-style: italic;
       box-shadow: inset 0 0 0 1px rgba(60, 64, 67, 0.07);
     }
 
     .document-transcript .msg[data-author="user"] p {
       margin: 0 0 10px;
       font-weight: 400;
+      font-style: italic;
       color: inherit;
+    }
+
+    /* Keep code, headings, and table cells upright even inside an italic prompt. */
+    .document-transcript .msg[data-author="user"] .doc-inline-code,
+    .document-transcript .msg[data-author="user"] .doc-code-block,
+    .document-transcript .msg[data-author="user"] .doc-h,
+    .document-transcript .msg[data-author="user"] th,
+    .document-transcript .msg[data-author="user"] td {
+      font-style: normal;
+    }
+
+    .document-transcript .msg[data-author="user"] > .doc-h:first-child {
+      margin-top: 0;
     }
 
     .document-transcript .msg[data-author="user"] p:last-child {
@@ -1375,6 +1415,115 @@
       }
     }
 
+    /* "Thinking…" indicator: shown where the next reply will appear while the
+       model is working but hasn't emitted visible text yet. */
+    .doc-thinking {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      max-width: 1040px;
+      margin: 2px 0 22px;
+      color: #5f6368;
+      font-size: 16px;
+    }
+
+    .doc-thinking[hidden] {
+      display: none;
+    }
+
+    .doc-thinking-dots {
+      display: inline-flex;
+      gap: 5px;
+    }
+
+    .doc-thinking-dots i {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #1a73e8;
+      display: block;
+      animation: shiki-think 1.2s ease-in-out infinite;
+    }
+
+    .doc-thinking-dots i:nth-child(2) {
+      animation-delay: 0.18s;
+    }
+
+    .doc-thinking-dots i:nth-child(3) {
+      animation-delay: 0.36s;
+    }
+
+    @keyframes shiki-think {
+      0%, 80%, 100% {
+        transform: translateY(0);
+        opacity: 0.35;
+      }
+
+      40% {
+        transform: translateY(-5px);
+        opacity: 1;
+      }
+    }
+
+    .doc-thinking-label {
+      font-style: italic;
+      /* Docs-style shimmer: a soft grey sheen sweeps the label while the model
+         works. The gradient is 200% wide and the position animates only within
+         0–100%, so the clipped text is fully covered at every frame (beyond
+         that range, no-repeat would leave transparent text uncovered).
+         Falls back to plain text under prefers-reduced-motion. */
+      color: #5f6368;
+      background-image: linear-gradient(90deg, #5f6368 0%, #5f6368 44%, #9aa0a6 50%, #5f6368 56%, #5f6368 100%);
+      background-size: 200% 100%;
+      background-repeat: no-repeat;
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      animation: shiki-shimmer 2.4s linear infinite;
+    }
+
+    /* 100% puts the sheen at the label's left edge, 0% at its right,
+       so this sweeps left → right. */
+    @keyframes shiki-shimmer {
+      from {
+        background-position: 100% 0;
+      }
+
+      to {
+        background-position: 0% 0;
+      }
+    }
+
+    /* Blinking caret trailing the live reply while tokens stream in. */
+    .stream-caret {
+      display: inline-block;
+      width: 0.5em;
+      height: 1.05em;
+      margin-left: 2px;
+      vertical-align: -0.16em;
+      border-radius: 1px;
+      background: #1a73e8;
+      animation: blink 1.05s steps(1, end) infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .doc-thinking-dots i {
+        animation: none;
+        opacity: 0.6;
+      }
+
+      .doc-thinking-label {
+        animation: none;
+        background-image: none;
+        -webkit-text-fill-color: currentColor;
+      }
+
+      .stream-caret {
+        animation: none;
+        opacity: 0.7;
+      }
+    }
+
     .fake-scrollbar {
       display: none;
     }
@@ -1497,6 +1646,10 @@
       <path d="m7 16 3.2-3.2 2.4 2.4 1.8-1.8L18 17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
       <circle cx="16.5" cy="8.5" r="1.2" fill="currentColor"/>
     </symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24">
+      <rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/>
+      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    </symbol>
     <symbol id="i-align" viewBox="0 0 24 24">
       <path d="M4 6h15M4 10h10M4 14h15M4 18h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
     </symbol>
@@ -1571,49 +1724,49 @@
     </symbol>
   </svg>
 
-  <main class="browser-window" aria-label="Docs-style AI chat workspace">
+  <main class="browser-window" aria-label="Docs-style AI chat workspace" data-i18n-aria-label="workspaceLabel">
     <section class="docs-shell">
       <header class="docs-header">
         <div class="docs-logo" aria-hidden="true"><svg><use href="#i-docs-logo"/></svg></div>
         <div class="title-stack">
           <div class="title-row">
-            <span data-conversation-title>Conversation Name</span>
+            <span data-conversation-title data-i18n="conversationName">Conversation Name</span>
             <span class="title-icons" aria-hidden="true">
               <svg class="icon"><use href="#i-star"/></svg>
               <svg class="icon"><use href="#i-folder"/></svg>
               <svg class="icon"><use href="#i-cloud"/></svg>
             </span>
           </div>
-          <nav class="menu-row" aria-label="Document menu">
-            <span>File</span><span>Edit</span><span>View</span><span data-menu-insert>Insert</span><span>Format</span><span>Tools</span><span>Extensions</span><span>Help</span>
+          <nav class="menu-row" aria-label="Document menu" data-i18n-aria-label="documentMenu">
+            <span data-i18n="file">File</span><span data-i18n="edit">Edit</span><span data-i18n="view">View</span><span data-menu-insert data-i18n="insert">Insert</span><span data-i18n="format">Format</span><span data-i18n="tools">Tools</span><span data-i18n="extensions">Extensions</span><span data-i18n="help">Help</span>
           </nav>
         </div>
         <div class="docs-header-right">
           <svg class="icon" aria-hidden="true"><use href="#i-history"/></svg>
           <svg class="icon" aria-hidden="true"><use href="#i-comments"/></svg>
           <svg class="icon" aria-hidden="true"><use href="#i-video"/></svg>
-          <button class="share-button" data-action="toggle-docs-style" type="button" aria-label="Share document" title="Hide Docs style">
-            <span class="share-main"><svg class="icon"><use href="#i-lock"/></svg>Share</span>
+          <button class="share-button" data-action="toggle-docs-style" type="button" aria-label="Share document" title="Hide Docs style" data-i18n-title="hideDocsStyle">
+            <span class="share-main"><svg class="icon"><use href="#i-lock"/></svg><span data-i18n="share">Share</span></span>
             <span class="share-caret"><svg class="icon"><use href="#i-chevron-down"/></svg></span>
           </button>
-          <button class="account-ring" data-action="change-avatar" aria-label="Change profile picture" title="Change profile picture"><span class="account-face" data-account-avatar></span></button>
+          <button class="account-ring" data-action="change-avatar" aria-label="Change profile picture" title="Change profile picture" data-i18n-aria-label="changeProfilePicture" data-i18n-title="changeProfilePicture"><span class="account-face" data-account-avatar></span></button>
           <input id="avatarFile" class="avatar-file" type="file" accept="image/*" hidden data-avatar-input>
         </div>
       </header>
 
-      <section class="toolbar-zone" aria-label="Document toolbar">
+      <section class="toolbar-zone" aria-label="Document toolbar" data-i18n-aria-label="documentToolbar">
         <div class="toolbar-pill">
           <div class="tool-group">
-            <button class="tool-button" aria-label="Search"><svg class="icon"><use href="#i-search"/></svg></button>
-            <button class="tool-button" aria-label="Undo"><svg class="icon"><use href="#i-undo"/></svg></button>
-            <button class="tool-button" aria-label="Redo"><svg class="icon"><use href="#i-redo"/></svg></button>
-            <button class="tool-button" aria-label="Print"><svg class="icon"><use href="#i-print"/></svg></button>
+            <button class="tool-button" aria-label="Search" data-i18n-aria-label="search"><svg class="icon"><use href="#i-search"/></svg></button>
+            <button class="tool-button" aria-label="Undo" data-i18n-aria-label="undo"><svg class="icon"><use href="#i-undo"/></svg></button>
+            <button class="tool-button" aria-label="Redo" data-i18n-aria-label="redo"><svg class="icon"><use href="#i-redo"/></svg></button>
+            <button class="tool-button" aria-label="Print" data-i18n-aria-label="print"><svg class="icon"><use href="#i-print"/></svg></button>
             <button class="tool-button" aria-label="Spelling and grammar check"><svg class="icon"><use href="#i-spellcheck"/></svg></button>
             <button class="tool-button" aria-label="Paint format"><svg class="icon"><use href="#i-paint"/></svg></button>
           </div>
           <button class="tool-button wide" aria-label="Zoom">100% <svg class="icon" style="width:14px;height:14px"><use href="#i-chevron-down"/></svg></button>
           <span class="separator"></span>
-          <button class="tool-select text" aria-label="Paragraph style">Normal text <svg class="icon"><use href="#i-chevron-down"/></svg></button>
+          <button class="tool-select text" aria-label="Paragraph style" data-i18n-aria-label="paragraphStyle"><span data-i18n="normalText">Normal text</span> <svg class="icon"><use href="#i-chevron-down"/></svg></button>
           <span class="separator"></span>
           <button class="tool-select" aria-label="Font">Arial <svg class="icon"><use href="#i-chevron-down"/></svg></button>
           <span class="separator"></span>
@@ -1682,44 +1835,52 @@
           <span class="v-number" style="top:960px">5</span>
         </div>
 
-        <aside class="document-tabs" aria-label="Conversation switcher">
-          <button class="new-chat-button" data-action="new-chat" aria-label="New chat" title="New chat">
+        <aside class="document-tabs" aria-label="Conversation switcher" data-i18n-aria-label="conversationSwitcher">
+          <button class="new-chat-button" data-action="new-chat" aria-label="New chat" title="New chat" data-i18n-aria-label="newChat" data-i18n-title="newChat">
             <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>
-            <span class="new-chat-label">New chat</span>
+            <span class="new-chat-label" data-i18n="newChat">New chat</span>
           </button>
           <div class="tabs-title-row">
-            <button class="model-title-button" data-action="select-model" data-model-id="gpt-5.5" aria-label="Select model">
+            <button class="model-title-button" data-action="select-model" data-model-id="gpt-5.5" aria-label="Select model" data-i18n-aria-label="selectModel">
               <span class="control-label">GPT-5.5</span>
+              <span class="model-tier-flag" data-model-tier-flag hidden aria-hidden="true"></span>
               <svg class="icon"><use href="#i-chevron-down"/></svg>
             </button>
             <button class="add-tab" data-action="select-effort" data-effort-level="high" aria-label="Effort: High" title="Effort: High"><span class="control-label sr-only">High</span><span aria-hidden="true">+</span></button>
           </div>
           <div class="chat-search">
             <svg class="icon chat-search-icon" aria-hidden="true"><use href="#i-search"/></svg>
-            <input class="chat-search-input" type="search" data-chat-search placeholder="Search chats" aria-label="Search chats" autocomplete="off" spellcheck="false">
+            <input class="chat-search-input" type="search" data-chat-search placeholder="Search chats" aria-label="Search chats" data-i18n-placeholder="searchChats" data-i18n-aria-label="searchChats" autocomplete="off" spellcheck="false">
           </div>
           <div class="conversation-list" data-conversation-list>
-            <button class="tab-row is-active" data-action="switch-conversation" data-conversation-id="current" aria-current="page" aria-label="Switch to current conversation">
+            <button class="tab-row is-active" data-action="switch-conversation" data-conversation-id="current" aria-current="page" aria-label="Switch to current conversation" data-i18n-aria-label="switchCurrentConversation">
               <svg class="icon tab-doc"><use href="#i-tab-doc"/></svg>
-              <span class="tab-label" data-conversation-label>Tab 1</span>
-              <span class="tab-pin" role="button" tabindex="0" data-action="toggle-pin" data-conversation-id="current" aria-pressed="false" aria-label="Pin" title="Pin"><svg class="icon"><use href="#i-star"/></svg></span>
-              <span class="tab-actions" role="button" tabindex="0" data-action="conversation-menu" data-conversation-id="current" aria-haspopup="menu" aria-label="More options" title="More options"><svg class="icon"><use href="#i-dots"/></svg></span>
+              <span class="tab-label" data-conversation-label data-i18n="tabOne">Tab 1</span>
+              <span class="tab-pin" role="button" tabindex="0" data-action="toggle-pin" data-conversation-id="current" aria-pressed="false" aria-label="Pin" title="Pin" data-i18n-aria-label="pin" data-i18n-title="pin"><svg class="icon"><use href="#i-star"/></svg></span>
+              <span class="tab-actions" role="button" tabindex="0" data-action="conversation-menu" data-conversation-id="current" aria-haspopup="menu" aria-label="More options" title="More options" data-i18n-aria-label="moreOptions" data-i18n-title="moreOptions"><svg class="icon"><use href="#i-dots"/></svg></span>
             </button>
           </div>
         </aside>
 
         <div class="document-gap" aria-hidden="true"></div>
 
-        <article class="document-page" data-conversation-id="current" aria-label="Conversation document">
+        <article class="document-page" data-conversation-id="current" aria-label="Conversation document" data-i18n-aria-label="conversationDocument">
           <div class="doc-content">
             <section class="document-transcript" data-document-content></section>
+            <div class="doc-thinking" data-thinking hidden role="status" aria-live="polite">
+              <span class="doc-thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="doc-thinking-label" data-i18n="thinking">Thinking…</span>
+            </div>
             <div class="composer">
               <div class="composer-attachments" data-attachments hidden></div>
               <div class="composer-row">
-                <button class="composer-attach" data-action="attach-image" aria-label="Add photo" title="Add photo">
+                <button class="composer-attach" data-action="attach-image" aria-label="Add photo" title="Add photo" data-i18n-aria-label="addPhoto" data-i18n-title="addPhoto">
                   <svg class="icon"><use href="#i-image"/></svg>
                 </button>
-                <div class="prompt-line" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Message" data-placeholder="Type a message, then press Enter to send"></div>
+                <div class="prompt-line" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Message" data-placeholder="Type a message, then press Enter to send" data-i18n-aria-label="message" data-i18n-data-placeholder="typeMessage"></div>
+                <button class="composer-voice" data-action="start-voice" aria-label="Open provider voice mode" title="Open provider voice mode" data-i18n-aria-label="openProviderVoice" data-i18n-title="openProviderVoice">
+                  <svg class="icon"><use href="#i-mic"/></svg>
+                </button>
               </div>
               <input class="composer-file" type="file" accept="image/*" multiple hidden data-attach-input>
             </div>
@@ -1727,11 +1888,13 @@
         </article>
 
         <div class="fake-scrollbar" aria-hidden="true"><div class="scroll-thumb"></div></div>
-        <button class="side-collapse" aria-label="Collapse side panel"><svg class="icon"><use href="#i-arrow-left"/></svg></button>
+        <button class="side-collapse" aria-label="Collapse side panel" data-i18n-aria-label="collapseSidePanel"><svg class="icon"><use href="#i-arrow-left"/></svg></button>
       </section>
     </section>
   </main>
 
+  <script src="../../provider-adapters.js?v=1"></script>
+  <script src="../../i18n.js?v=1"></script>
   <script src="../../skin.js?v=22"></script>
   <script>
     const previewState = {"provider":"ChatGPT","conversation":{"id":"current","href":"https://chatgpt.com/c/launch-checklist","title":"Launch checklist","label":"Launch checklist"},"conversations":[{"id":"current","href":"https://chatgpt.com/c/launch-checklist","title":"Launch checklist","label":"Launch checklist"},{"id":"research-outline","href":"https://chatgpt.com/c/research-outline","title":"Research outline","label":"Research outline"},{"id":"image-prompts","href":"https://chatgpt.com/c/image-prompts","title":"Image prompts","label":"Image prompts"},{"id":"meeting-prep","href":"https://chatgpt.com/c/meeting-prep","title":"Meeting prep","label":"Meeting prep"},{"id":"code-review-notes","href":"https://chatgpt.com/c/code-review-notes","title":"Code review notes","label":"Code review notes"}],"activeConversationId":"current","model":{"id":"gpt-5.5","label":"GPT-5.5"},"richFormatting":true,"imageControl":"composer","historyHasMore":false,"conversationsHasMore":true,"messages":[{"author":"user","text":"Turn this launch chat into a clean checklist I can keep open while I work."},{"author":"assistant","text":"Launch checklist\nHere is the structured version with the highest priority items first.","blocks":[{"type":"h","level":2,"runs":[{"text":"Launch checklist"}]},{"type":"p","runs":[{"text":"Here is the structured version with the highest priority items first. Shiki keeps the reply readable as a document while the original chat stays underneath."}]},{"type":"list","ordered":false,"items":[{"runs":[{"bold":true,"text":"Store listing: "},{"text":"confirm the title, summary, category, and support URL."}]},{"runs":[{"bold":true,"text":"Privacy review: "},{"text":"keep the disclosure aligned with local-only storage and no telemetry."}]},{"runs":[{"bold":true,"text":"Assets: "},{"text":"attach screenshots, promo tiles, and the detective-hat icon."}]}]},{"type":"code","lang":"text","text":"permissions: storage\nhosts: supported AI chat pages"}]},{"author":"user","text":"Great. Make the risks easier to scan and keep the next prompt ready."}]};

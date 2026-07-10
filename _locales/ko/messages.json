@@ -1,0 +1,257 @@
+{
+  "extensionName": {
+    "message": "Shiki AI Docs 스타일"
+  },
+  "extensionDescription": {
+    "message": "14개 주요 AI 채팅 제공업체를 위한 다국어 문서 작업 공간으로, 사용 가능한 기능에 맞는 컨트롤을 제공합니다."
+  },
+  "actionTitle": {
+    "message": "Shiki Docs 스타일"
+  },
+  "commandToggleDescription": {
+    "message": "Docs 스타일 표시 전환"
+  },
+  "popupTitle": {
+    "message": "Shiki Docs 스타일"
+  },
+  "docsStyle": {
+    "message": "Docs 스타일"
+  },
+  "toggle": {
+    "message": "전환"
+  },
+  "planControlScan": {
+    "message": "요금제 및 컨트롤 감지"
+  },
+  "detect": {
+    "message": "감지"
+  },
+  "richFormatting": {
+    "message": "서식 있는 텍스트"
+  },
+  "on": {
+    "message": "켜짐"
+  },
+  "off": {
+    "message": "꺼짐"
+  },
+  "imageButton": {
+    "message": "이미지 버튼"
+  },
+  "composer": {
+    "message": "입력창"
+  },
+  "insert": {
+    "message": "삽입"
+  },
+  "providerPlans": {
+    "message": "제공업체 요금제(14)"
+  },
+  "providerPlanLabel": {
+    "message": "$1 요금제"
+  },
+  "openSiteToDetect": {
+    "message": "사이트를 열어 감지"
+  },
+  "auto": {
+    "message": "자동"
+  },
+  "detectedValue": {
+    "message": "감지됨: $1"
+  },
+  "profilePicture": {
+    "message": "프로필 사진"
+  },
+  "change": {
+    "message": "변경"
+  },
+  "reset": {
+    "message": "재설정"
+  },
+  "readySupportedPages": {
+    "message": "지원되는 AI 페이지에서 사용할 수 있습니다."
+  },
+  "docsEnabled": {
+    "message": "Docs 스타일을 켰습니다."
+  },
+  "docsHidden": {
+    "message": "Docs 스타일을 숨겼습니다."
+  },
+  "openSupportedSite": {
+    "message": "먼저 지원되는 AI 채팅 사이트를 여세요."
+  },
+  "detectedProviderPlan": {
+    "message": "$1 감지됨: $2."
+  },
+  "syncedConversations": {
+    "message": "대화 $1개를 동기화했습니다."
+  },
+  "nothingToSync": {
+    "message": "이 탭에는 동기화할 항목이 없습니다."
+  },
+  "richFormattingOn": {
+    "message": "서식 있는 텍스트를 켰습니다."
+  },
+  "richFormattingOff": {
+    "message": "서식 있는 텍스트를 껐습니다(일반 텍스트)."
+  },
+  "useInsertImages": {
+    "message": "이미지는 삽입 메뉴를 사용합니다."
+  },
+  "imageButtonComposer": {
+    "message": "입력창에 이미지 버튼을 표시합니다."
+  },
+  "providerAutoControls": {
+    "message": "$1은(는) 감지된 컨트롤을 사용합니다."
+  },
+  "providerFallback": {
+    "message": "$1 대체 설정을 $2(으)로 지정했습니다."
+  },
+  "chooseImage": {
+    "message": "이미지 파일을 선택하세요."
+  },
+  "imageTooLarge": {
+    "message": "이미지가 너무 큽니다(최대 1MB)."
+  },
+  "imageReadFailed": {
+    "message": "이미지를 읽을 수 없습니다."
+  },
+  "profileUpdated": {
+    "message": "프로필 사진을 업데이트했습니다."
+  },
+  "profileReset": {
+    "message": "프로필 사진을 재설정했습니다."
+  },
+  "conversationName": {
+    "message": "대화 이름"
+  },
+  "workspaceLabel": {
+    "message": "Docs 스타일 AI 채팅 작업 공간"
+  },
+  "documentMenu": {
+    "message": "문서 메뉴"
+  },
+  "file": {
+    "message": "파일"
+  },
+  "edit": {
+    "message": "수정"
+  },
+  "view": {
+    "message": "보기"
+  },
+  "format": {
+    "message": "서식"
+  },
+  "tools": {
+    "message": "도구"
+  },
+  "extensions": {
+    "message": "확장 프로그램"
+  },
+  "help": {
+    "message": "도움말"
+  },
+  "share": {
+    "message": "공유"
+  },
+  "hideDocsStyle": {
+    "message": "Docs 스타일 숨기기"
+  },
+  "changeProfilePicture": {
+    "message": "프로필 사진 변경"
+  },
+  "documentToolbar": {
+    "message": "문서 도구 모음"
+  },
+  "search": {
+    "message": "검색"
+  },
+  "undo": {
+    "message": "실행 취소"
+  },
+  "redo": {
+    "message": "다시 실행"
+  },
+  "print": {
+    "message": "인쇄"
+  },
+  "normalText": {
+    "message": "본문"
+  },
+  "paragraphStyle": {
+    "message": "단락 스타일"
+  },
+  "font": {
+    "message": "글꼴"
+  },
+  "newChat": {
+    "message": "새 채팅"
+  },
+  "selectModel": {
+    "message": "모델 선택"
+  },
+  "searchChats": {
+    "message": "채팅 검색"
+  },
+  "conversationSwitcher": {
+    "message": "대화 전환"
+  },
+  "switchCurrentConversation": {
+    "message": "현재 대화로 전환"
+  },
+  "tabOne": {
+    "message": "탭 1"
+  },
+  "pin": {
+    "message": "고정"
+  },
+  "moreOptions": {
+    "message": "옵션 더보기"
+  },
+  "conversationDocument": {
+    "message": "대화 문서"
+  },
+  "thinking": {
+    "message": "생각 중…"
+  },
+  "addPhoto": {
+    "message": "사진 추가"
+  },
+  "message": {
+    "message": "메시지"
+  },
+  "typeMessage": {
+    "message": "메시지를 입력한 다음 Enter를 눌러 전송"
+  },
+  "openProviderVoice": {
+    "message": "제공업체 음성 모드 열기"
+  },
+  "collapseSidePanel": {
+    "message": "측면 패널 접기"
+  },
+  "noReasoningOptions": {
+    "message": "추론 옵션 없음"
+  },
+  "reasoning": {
+    "message": "추론"
+  },
+  "rename": {
+    "message": "이름 바꾸기"
+  },
+  "renameChat": {
+    "message": "채팅 이름 바꾸기"
+  },
+  "unpin": {
+    "message": "고정 해제"
+  },
+  "pinned": {
+    "message": "고정됨"
+  },
+  "openProviderVoiceFor": {
+    "message": "$1 음성 모드 열기"
+  },
+  "voiceUnavailable": {
+    "message": "이 계정에서는 음성 모드를 사용할 수 없습니다."
+  }
+}

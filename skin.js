@@ -1,6 +1,7 @@
 (function () {
   const SOURCE = "shiki-docs-skin";
   const HOST_SOURCE = "shiki-host";
+  const t = globalThis.ShikiI18n?.t || ((key) => key);
 
   const promptLine = document.querySelector(".prompt-line");
   const modelButton = document.querySelector('[data-action="select-model"]');
@@ -15,6 +16,7 @@
   const attachInput = document.querySelector("[data-attach-input]");
   const avatarInput = document.querySelector("[data-avatar-input]");
   const composerAttach = document.querySelector(".composer-attach");
+  const voiceButton = document.querySelector('[data-action="start-voice"]');
   const insertMenuItem = document.querySelector("[data-menu-insert]");
   // "Thinking…" indicator shown between the transcript and composer while the
   // model is working. `optimisticThinkingUntil` keeps it up for a short window
@@ -31,18 +33,20 @@
   const MAX_ATTACHMENTS = 6;
   const MAX_ATTACHMENT_TOTAL_BYTES = 24 * 1024 * 1024;
   const PROFILE_STORAGE_KEY = "shikiProfileImage";
+  const ENABLED_STORAGE_KEY = "shikiDocsSkinEnabled";
   const IMAGE_CONTROL_KEY = "shikiImageControl";
-  // Provider subscription tiers, ordered lowest → highest. Shiki can't reliably
-  // read the host's plan, so the user picks their tier per provider in the popup;
-  // models and reasoning levels above that tier stay hidden (see PROVIDER_MODELS,
-  // where access is declared per entry via `minTier`).
-  const PROVIDER_TIERS = {
-    ChatGPT: ["Free", "Plus", "Pro"],
-    Claude: ["Free", "Pro", "Max"],
-    Gemini: ["Free", "Advanced"],
-    AI: ["Free"]
-  };
+  const ADAPTERS = globalThis.ShikiProviderAdapters || null;
+  const PROVIDER_CONFIG = ADAPTERS?.PROVIDERS || {};
+  const PROVIDER_TIERS = Object.fromEntries(
+    Object.entries(PROVIDER_CONFIG).map(([provider, config]) => [provider, config.tiers || ["Free"]])
+  );
+  if (!PROVIDER_TIERS.AI) PROVIDER_TIERS.AI = ["Free"];
   const TIERS_KEY = "shikiProviderTiers";
+  const PLAN_MODE_KEY = "shikiProviderPlanModes";
+  const CAPABILITIES_KEY = "shikiDetectedCapabilities";
+  const EXTENSION_VERSION = typeof chrome !== "undefined" && chrome.runtime?.getManifest
+    ? chrome.runtime.getManifest().version
+    : "";
   // Pre-1.3 versions stored a single ChatGPT-Pro boolean; honoured once as a
   // migration default (true → ChatGPT: "Pro") until TIERS_KEY is written.
   const LEGACY_CHATGPT_PRO_KEY = "shikiChatgptPro";
@@ -61,11 +65,13 @@
   let conversations = [
     {
       id: "current",
-      title: "Conversation Name",
-      label: "Tab 1"
+      title: t("conversationName"),
+      label: t("tabOne")
     }
   ];
   let activeConversationId = "current";
+  let lastConversationRenderKey = "";
+  let lastSelectedConversationKey = "";
   // Current text in the sidebar search box; chats are filtered against it.
   let searchQuery = "";
   // Pinned chats are a skin-only concept (the host pages don't expose pinning),
@@ -113,56 +119,13 @@
   let toastTimer = 0;
   const titleRow = document.querySelector(".tabs-title-row");
 
-  // Per-provider models and their reasoning options, per the V2 spec. Access is
-  // data-driven: `minTier` on a model is the lowest subscription tier (see
-  // PROVIDER_TIERS) that includes it, and each entry in `efforts` is either a
-  // plain string (available whenever the model is) or `{ label, minTier }` for
-  // levels gated behind a higher tier. `toggle` is an independent on/off modifier
-  // the provider exposes alongside them (e.g. extended thinking), and
-  // `toggleDefault: true` makes that modifier start ON for the model. The host
-  // page stays the source of truth: the active model is mirrored from it when
-  // available and selections are routed back to the host's real controls.
-  const PROVIDER_MODELS = {
-    ChatGPT: [
-      // Free accounts get the flagship default with instant answers only; Plus
-      // unlocks the deeper reasoning levels and the legacy models; Pro adds the
-      // Pro reasoning tiers ($200/mo plan).
-      { label: "GPT-5.5", minTier: "Free", efforts: ["Instant", { label: "Medium", minTier: "Plus" }, { label: "High", minTier: "Plus" }, { label: "Extra High", minTier: "Plus" }, { label: "Pro · Standard", minTier: "Pro" }, { label: "Pro · Extended", minTier: "Pro" }], default: "Instant" },
-      { label: "GPT-5.4", minTier: "Plus", efforts: ["Instant", "Medium", "High", "Extra High", { label: "Pro · Standard", minTier: "Pro" }, { label: "Pro · Extended", minTier: "Pro" }], default: "Instant" },
-      { label: "GPT-5.3", minTier: "Plus", efforts: ["Instant"] },
-      { label: "GPT-4.5", minTier: "Pro", efforts: ["Instant"] },
-      { label: "o3", minTier: "Plus", efforts: ["Medium"] }
-    ],
-    Claude: [
-      // Fable 5 is intentionally omitted until it's publicly available again.
-      // Primary models (host's top-level model menu). `toggle` is the host's
-      // reasoning switch — "Thinking" (optional, "can think for complex tasks") or
-      // "Extended" ("always uses deep reasoning") — and `default` is the level the
-      // host tags as Default in its effort submenu. Sonnet/Haiku are on the free
-      // plan; every Opus needs a paid plan. Max raises usage limits rather than
-      // unlocking extra models/levels, so nothing is tagged Max-only.
-      { label: "Opus 4.8", minTier: "Pro", efforts: ["Low", "Medium", "High", "Extra", "Max"], toggle: "Thinking", toggleDefault: true, default: "High" },
-      { label: "Sonnet 4.6", minTier: "Free", efforts: ["Low", "Medium", "High", "Max"], toggle: "Thinking", default: "Low" },
-      { label: "Haiku 4.5", minTier: "Free", efforts: [], toggle: "Extended" },
-      // Secondary models (host's "More models" submenu). All verified via screenshots:
-      // 4.7 uses the same levels as 4.8 but defaults to Extra; 4.6 defaults to Medium
-      // with the Extended toggle; Opus 3 has no reasoning controls at all.
-      { label: "Opus 4.7", minTier: "Pro", efforts: ["Low", "Medium", "High", "Extra", "Max"], toggle: "Thinking", toggleDefault: true, default: "Extra" },
-      { label: "Opus 4.6", minTier: "Pro", efforts: ["Low", "Medium", "High", "Max"], toggle: "Extended", toggleDefault: true, default: "Medium" },
-      { label: "Opus 3", minTier: "Pro", efforts: [] }
-    ],
-    Gemini: [
-      // Menu order matches the host. "Thinking level" is the reasoning control —
-      // Standard ("best for most questions") / Extended ("complex problem solving"),
-      // default Standard. Flash models are on the free plan; Pro needs Advanced.
-      { label: "3.1 Flash-Lite", minTier: "Free", efforts: ["Standard", "Extended"], default: "Standard" },
-      { label: "3.5 Flash", minTier: "Free", efforts: ["Standard", "Extended"], default: "Standard" },
-      { label: "3.1 Pro", minTier: "Advanced", efforts: ["Standard", "Extended"], default: "Standard" }
-    ],
-    AI: [
-      { label: "Default", efforts: [] }
-    ]
-  };
+  // Static provider data is now a fallback only. In Auto mode the host page's
+  // discovered choices are authoritative, so rollouts and workspace policy are
+  // reflected without requiring a new Shiki release.
+  const PROVIDER_MODELS = Object.fromEntries(
+    Object.entries(PROVIDER_CONFIG).map(([provider, config]) => [provider, config.models || []])
+  );
+  if (!PROVIDER_MODELS.AI) PROVIDER_MODELS.AI = [{ label: "Default", minTier: "Free", efforts: [] }];
 
   // Reasoning selection is skin-owned (the host's effort controls vary and aren't
   // reliably scrapeable). It resets to the model's default when the model changes,
@@ -174,6 +137,8 @@
   // `hasExplicitTiers` flips once a stored selection exists, so the legacy
   // ChatGPT-Pro boolean can never override a choice the user actually made.
   let providerTiers = {};
+  let providerPlanModes = {};
+  let detectedCapabilities = {};
   let hasExplicitTiers = false;
   let lastModelLabel = "";
 
@@ -201,7 +166,29 @@
     return tiers.find((t) => normLabel(t) === n) || tiers[0];
   }
 
+  function normalizePlanMode(prov, mode) {
+    if (String(mode || "").toLowerCase() === "auto") return "Auto";
+    const tiers = tiersForProvider(prov);
+    const matched = tiers.find((tier) => normLabel(tier) === normLabel(mode));
+    return matched || "Auto";
+  }
+
+  function currentPlanMode(prov = currentProvider) {
+    return normalizePlanMode(prov, providerPlanModes[prov]);
+  }
+
+  function capabilitiesFor(prov = currentProvider) {
+    const value = detectedCapabilities && detectedCapabilities[prov];
+    return value && typeof value === "object" ? value : null;
+  }
+
+  function usingDetectedCapabilities(prov = currentProvider) {
+    return currentPlanMode(prov) === "Auto" && capabilitiesFor(prov)?.scanned === true;
+  }
+
   function currentTier(prov = currentProvider) {
+    const mode = currentPlanMode(prov);
+    if (mode !== "Auto") return normalizeTier(prov, mode);
     return normalizeTier(prov, providerTiers[prov]);
   }
 
@@ -220,6 +207,17 @@
 
   function modelsForTier(prov, tier) {
     return modelsForProvider(prov).filter((m) => tierAllows(prov, tier, m.minTier));
+  }
+
+  function modelLabelsForMenu(prov = currentProvider) {
+    const capabilities = capabilitiesFor(prov);
+    if (usingDetectedCapabilities(prov)) {
+      if (!capabilities.modelSelector) return [currentModelLabel()].filter(Boolean);
+      const labels = ADAPTERS?.unique?.([currentModelLabel(), ...(capabilities.models || [])])
+        || [currentModelLabel(), ...(capabilities.models || [])];
+      return labels.filter(Boolean);
+    }
+    return modelsForTier(prov, currentTier(prov)).map((model) => model.label);
   }
 
   // Efforts are authored as strings (available whenever the model is) or
@@ -266,7 +264,8 @@
   }
 
   function findModelEntry(prov, label) {
-    return matchModelEntry(prov, label) || modelsForProvider(prov)[0];
+    return matchModelEntry(prov, label)
+      || (label ? { label: String(label), minTier: tiersForProvider(prov)[0], efforts: [] } : modelsForProvider(prov)[0]);
   }
 
   function currentModelLabel() {
@@ -279,14 +278,22 @@
 
   // A model's effective reasoning levels under the current plan selection.
   function effortsFor(entry) {
+    const capabilities = capabilitiesFor();
+    if (usingDetectedCapabilities() && capabilities) return (capabilities.efforts || []).slice();
     return effortsForTier(entry, effectiveTierFor(entry));
+  }
+
+  function togglesFor(entry) {
+    const capabilities = capabilitiesFor();
+    if (usingDetectedCapabilities() && capabilities) return (capabilities.toggles || []).slice();
+    return entry?.toggle ? [entry.toggle] : [];
   }
 
   // Menu items for a model's reasoning control: its levels plus the toggle (if any).
   function effortItemsFor(entry) {
     if (!entry) return [];
     const items = effortsFor(entry);
-    if (entry.toggle) items.push(entry.toggle);
+    items.push(...togglesFor(entry));
     return items;
   }
 
@@ -311,12 +318,14 @@
     const items = effortItemsFor(entry);
     const efforts = effortsFor(entry);
     const hasEfforts = efforts.length > 0;
-    const hasToggle = !!(entry && entry.toggle);
+    const toggles = togglesFor(entry);
+    const toggleName = toggles[0] || "";
+    const hasToggle = toggles.length > 0;
     const labelSpan = effortButton.querySelector(".control-label");
 
     if (!items.length) {
       effortButton.disabled = true;
-      effortButton.setAttribute("aria-label", "No reasoning options");
+      effortButton.setAttribute("aria-label", t("noReasoningOptions"));
       effortButton.removeAttribute("title");
       if (labelSpan) labelSpan.textContent = "";
       return;
@@ -330,10 +339,10 @@
 
     const parts = [];
     if (hasEfforts && currentEffortLabel) parts.push(currentEffortLabel);
-    if (hasToggle) parts.push(`${entry.toggle} ${toggleOn ? "on" : "off"}`);
-    const desc = parts.join(" · ") || "Reasoning";
+    if (hasToggle) parts.push(`${toggleName} ${toggleOn ? "on" : "off"}`);
+    const desc = parts.join(" · ") || t("reasoning");
 
-    if (labelSpan) labelSpan.textContent = currentEffortLabel || (hasToggle ? entry.toggle : "");
+    if (labelSpan) labelSpan.textContent = currentEffortLabel || toggleName;
     effortButton.setAttribute("aria-label", `Reasoning: ${desc}`);
     effortButton.title = `Reasoning: ${desc}`;
     effortButton.dataset.effortLevel = normLabel(currentEffortLabel);
@@ -350,16 +359,30 @@
     // Only a strict match can be "outside the plan"; unknown labels (e.g. a
     // brand-new host model we don't know yet) are never flagged.
     const matched = matchModelEntry(currentProvider, label);
-    const outsideTier = !!(matched && !isModelAvailable(matched, currentTier()));
+    const outsideTier = currentPlanMode() !== "Auto" && !!(matched && !isModelAvailable(matched, currentTier()));
+    const capabilities = capabilitiesFor();
+    const pickerAvailable = !(usingDetectedCapabilities() && capabilities && !capabilities.modelSelector);
+    const providerConfig = PROVIDER_CONFIG[currentProvider] || PROVIDER_CONFIG.AI || {};
+    const selectorKind = capabilities?.selectorKind || providerConfig.selectorKind || "model";
+    const selectorLabel = capabilities?.selectorLabel || providerConfig.selectorLabel || selectorKind;
+    const selectorTitle = selectorLabel.charAt(0).toUpperCase() + selectorLabel.slice(1);
+
+    modelButton.disabled = !pickerAvailable;
+    modelButton.dataset.selectorKind = selectorKind;
 
     if (flag) flag.hidden = !outsideTier;
     if (outsideTier) {
       const note = `${label} isn't included in the ${currentTier()} ${currentProvider} plan selected in the Shiki popup.`;
       modelButton.title = note;
-      modelButton.setAttribute("aria-label", `Select model. ${note}`);
+      modelButton.setAttribute("aria-label", `Select ${selectorLabel}. ${note}`);
+    } else if (!pickerAvailable) {
+      const plan = capabilities?.plan?.label || "this account";
+      modelButton.title = `The ${currentProvider} ${selectorLabel} selector is not available for ${plan}.`;
+      modelButton.setAttribute("aria-label", `${selectorTitle} selector unavailable for ${plan}.`);
     } else {
-      modelButton.removeAttribute("title");
-      modelButton.setAttribute("aria-label", "Select model");
+      const plan = capabilities?.plan?.label;
+      modelButton.title = currentPlanMode() === "Auto" && plan ? `Detected plan: ${plan}` : "";
+      modelButton.setAttribute("aria-label", plan ? `Select ${selectorLabel}. Detected plan: ${plan}.` : `Select ${selectorLabel}`);
     }
   }
 
@@ -379,6 +402,31 @@
     syncModelAvailability();
   }
 
+  function applyPlanModes(next) {
+    const normalized = {};
+    Object.keys(PROVIDER_TIERS).forEach((prov) => {
+      normalized[prov] = normalizePlanMode(prov, next && next[prov]);
+    });
+    providerPlanModes = normalized;
+    syncEffortControl();
+    syncModelAvailability();
+  }
+
+  function applyDetectedCapabilities(next) {
+    const sanitized = {};
+    if (next && typeof next === "object") {
+      Object.entries(next).forEach(([provider, snapshot]) => {
+        const accepted = ADAPTERS?.sanitizeCapabilitySnapshot
+          ? ADAPTERS.sanitizeCapabilitySnapshot(provider, snapshot, EXTENSION_VERSION)
+          : snapshot;
+        if (accepted) sanitized[provider] = accepted;
+      });
+    }
+    detectedCapabilities = sanitized;
+    syncEffortControl();
+    syncModelAvailability();
+  }
+
   function loadTierPreference() {
     const applyStored = (stored, legacyPro) => {
       if (stored && typeof stored === "object") {
@@ -392,8 +440,10 @@
     };
     try {
       if (typeof chrome !== "undefined" && chrome.storage?.local) {
-        chrome.storage.local.get({ [TIERS_KEY]: null, [LEGACY_CHATGPT_PRO_KEY]: false }, (result) => {
+        chrome.storage.local.get({ [TIERS_KEY]: null, [LEGACY_CHATGPT_PRO_KEY]: false, [PLAN_MODE_KEY]: {}, [CAPABILITIES_KEY]: {} }, (result) => {
           applyStored(result[TIERS_KEY], result[LEGACY_CHATGPT_PRO_KEY] === true);
+          applyPlanModes(result[PLAN_MODE_KEY]);
+          applyDetectedCapabilities(result[CAPABILITIES_KEY]);
         });
         return;
       }
@@ -402,6 +452,8 @@
     }
     try {
       applyStored(JSON.parse(localStorage.getItem(TIERS_KEY) || "null"), localStorage.getItem(LEGACY_CHATGPT_PRO_KEY) === "true");
+      applyPlanModes(JSON.parse(localStorage.getItem(PLAN_MODE_KEY) || "{}"));
+      applyDetectedCapabilities(JSON.parse(localStorage.getItem(CAPABILITIES_KEY) || "{}"));
     } catch {
       applyTiers({});
     }
@@ -526,7 +578,7 @@
       return;
     }
     if (result.error === "too-large") {
-      showToast("Image too large (max 1 MB).");
+      showToast(t("imageTooLarge"));
       return;
     }
     persistProfileImage(result.dataUrl);
@@ -656,8 +708,8 @@
   function updateSelector(button, label, dataKey, value) {
     if (!button) return;
     const target = button.querySelector(".control-label");
-    if (target) target.textContent = label;
-    if (dataKey) button.dataset[dataKey] = value;
+    if (target && target.textContent !== label) target.textContent = label;
+    if (dataKey && button.dataset[dataKey] !== String(value)) button.dataset[dataKey] = value;
   }
 
   // Persist one skin-only collection (pins / aliases / hidden) to extension
@@ -754,7 +806,7 @@
     input.type = "text";
     input.className = "tab-rename-input";
     input.value = displayLabel(conversation);
-    input.setAttribute("aria-label", "Rename chat");
+    input.setAttribute("aria-label", t("renameChat"));
     input.style.top = `${rowEl.offsetTop}px`;
     input.style.height = `${rowEl.offsetHeight}px`;
 
@@ -812,8 +864,8 @@
       menu.appendChild(option);
     };
 
-    addItem("Rename", () => startRename(conversation, rowEl));
-    addItem(pinned ? "Unpin" : "Pin", () => togglePin(conversation.id));
+    addItem(t("rename"), () => startRename(conversation, rowEl));
+    addItem(pinned ? t("unpin") : t("pin"), () => togglePin(conversation.id));
     addItem("Remove from list", () => removeConversation(conversation.id), true);
 
     conversationList.appendChild(menu);
@@ -853,7 +905,7 @@
     pin.setAttribute("tabindex", "0");
     pin.setAttribute("aria-pressed", String(pinned));
     pin.setAttribute("aria-label", pinned ? `Unpin ${label}` : `Pin ${label}`);
-    pin.title = pinned ? "Unpin" : "Pin";
+    pin.title = pinned ? t("unpin") : t("pin");
     pin.insertAdjacentHTML("beforeend", `<svg class="icon"><use href="#${pinned ? "i-star-filled" : "i-star"}"></use></svg>`);
     button.appendChild(pin);
 
@@ -867,7 +919,7 @@
     actions.setAttribute("tabindex", "0");
     actions.setAttribute("aria-haspopup", "menu");
     actions.setAttribute("aria-label", `More options for ${label}`);
-    actions.title = "More options";
+    actions.title = t("moreOptions");
     actions.insertAdjacentHTML("beforeend", '<svg class="icon"><use href="#i-dots"></use></svg>');
     button.appendChild(actions);
 
@@ -897,6 +949,13 @@
     const matches = visible.filter((conversation) =>
       !query || displayLabel(conversation).toLowerCase().includes(query));
     const indexOf = (conversation) => conversations.indexOf(conversation);
+    const renderKey = [activeConversationId, query, ...matches.map((conversation) => [
+      conversation.id,
+      conversation.href,
+      displayLabel(conversation),
+      pinnedIds.has(conversation.id) ? "1" : "0"
+    ].join("\u0001"))].join("\u0002");
+    if (renderKey === lastConversationRenderKey) return;
 
     const prevScroll = conversationList.scrollTop;
     conversationList.textContent = "";
@@ -906,6 +965,7 @@
       empty.className = "conversation-empty";
       empty.textContent = query ? "No chats found" : "No conversations yet";
       conversationList.appendChild(empty);
+      lastConversationRenderKey = renderKey;
       return;
     }
 
@@ -915,7 +975,7 @@
     // Only show section headers once there's something pinned; otherwise keep the
     // original clean, label-free list.
     if (pinned.length) {
-      addGroupLabel("Pinned");
+      addGroupLabel(t("pinned"));
       pinned.forEach((conversation) => conversationList.appendChild(buildConversationRow(conversation, indexOf(conversation))));
       if (regular.length) addGroupLabel("Chats");
     }
@@ -924,21 +984,26 @@
     // scrolling down toward older chats isn't yanked back to the top every sync
     // and newly loaded chats stay reachable.
     conversationList.scrollTop = prevScroll;
+    lastConversationRenderKey = renderKey;
   }
 
   function selectConversation(input, options = {}) {
-    const fallback = conversations[0] || { id: "current", title: "Conversation Name", label: "Tab 1" };
+    const fallback = conversations[0] || { id: "current", title: t("conversationName"), label: t("tabOne") };
     const next = typeof input === "string"
       ? conversations.find((conversation) => conversation.id === input) || fallback
       : { ...fallback, ...input };
 
     activeConversationId = next.id;
-    const shownTitle = (next.id && aliases[next.id]) || next.title || next.label || "Conversation Name";
-    conversationTitleTargets.forEach((target) => {
-      target.textContent = shownTitle;
-    });
-    document.title = `${shownTitle} - Docs Style`;
-    if (documentPage) documentPage.dataset.conversationId = next.id;
+    const shownTitle = (next.id && aliases[next.id]) || next.title || next.label || t("conversationName");
+    const selectionKey = `${next.id}\u0001${shownTitle}`;
+    if (selectionKey !== lastSelectedConversationKey) {
+      conversationTitleTargets.forEach((target) => {
+        target.textContent = shownTitle;
+      });
+      document.title = `${shownTitle} - Docs Style`;
+      if (documentPage) documentPage.dataset.conversationId = next.id;
+      lastSelectedConversationKey = selectionKey;
+    }
 
     renderConversations(conversations, next.id);
 
@@ -956,6 +1021,18 @@
 
   function applyHostState(state = {}) {
     if (state.provider) currentProvider = state.provider;
+    if (state.capabilities && typeof state.capabilities === "object") {
+      const accepted = ADAPTERS?.sanitizeCapabilitySnapshot
+        ? ADAPTERS.sanitizeCapabilitySnapshot(currentProvider, state.capabilities, EXTENSION_VERSION)
+        : state.capabilities;
+      if (accepted) detectedCapabilities = { ...detectedCapabilities, [currentProvider]: accepted };
+      if (voiceButton) {
+        const ready = accepted?.scanned === true;
+        voiceButton.disabled = ready && !accepted?.voiceAvailable;
+        voiceButton.hidden = ready && !accepted?.voiceAvailable;
+        voiceButton.title = accepted?.voiceAvailable ? t("openProviderVoiceFor", [currentProvider]) : t("voiceUnavailable");
+      }
+    }
 
     if (Array.isArray(state.conversations)) {
       conversations = state.conversations.map((conversation, index) => ({
@@ -980,6 +1057,11 @@
       currentEffortLabel = defaultEffortFor(entry);
       toggleOn = defaultToggleFor(entry);
       lastModelLabel = modelLabelNow;
+    }
+    if (state.effort?.label) {
+      const incoming = String(state.effort.label);
+      const available = effortItemsFor(currentModelEntry()).find((item) => normLabel(item) === normLabel(incoming));
+      if (available && !togglesFor(currentModelEntry()).includes(available)) currentEffortLabel = available;
     }
     syncEffortControl();
     syncModelAvailability();
@@ -1042,9 +1124,10 @@
       }
     }
 
-    renderConversations(conversations, pendingSwitchId || state.activeConversationId || state.conversation?.id || activeConversationId);
     if (hostCaughtUp) {
       selectConversation(state.conversation || state.activeConversationId || activeConversationId, { silent: true });
+    } else {
+      renderConversations(conversations, pendingSwitchId || state.activeConversationId || state.conversation?.id || activeConversationId);
     }
 
     reflectGenerating(!!state.generating);
@@ -1852,13 +1935,27 @@
 
     if (action === "toggle-docs-style") {
       flash(control);
-      notifyHost("toggle-docs-style");
+      // This is an extension page, so storage is a more reliable control plane
+      // than crossing the host/iframe boundary. Every supported tab observes the
+      // same preference and hides its own frame immediately.
+      if (typeof chrome !== "undefined" && chrome.storage?.local) {
+        chrome.storage.local.set({ [ENABLED_STORAGE_KEY]: false });
+      } else {
+        notifyHost("toggle-docs-style");
+      }
       event.stopPropagation();
       return;
     }
 
     if (action === "attach-image") {
       if (attachInput) attachInput.click();
+      event.stopPropagation();
+      return;
+    }
+
+    if (action === "start-voice") {
+      flash(control);
+      notifyHost("start-voice");
       event.stopPropagation();
       return;
     }
@@ -1899,17 +1996,15 @@
       // Only offer models the selected plan includes; the button itself may still
       // show an out-of-tier model the host reported (with the warning flag), in
       // which case no menu row is checked.
-      const labels = modelsForTier(currentProvider, currentTier()).map((m) => m.label);
+      const labels = modelLabelsForMenu();
       openMenu("left", labels, (item) => normLabel(item) === normLabel(current), (label) => {
-        updateSelector(modelButton, label, "modelId", normLabel(label).replace(/[^a-z0-9.]+/g, "-"));
-        // A new model may expose different reasoning options → reset to its default.
-        const entry = findModelEntry(currentProvider, label);
-        currentEffortLabel = defaultEffortFor(entry);
-        toggleOn = defaultToggleFor(entry);
-        lastModelLabel = label;
-        syncEffortControl();
-        syncModelAvailability();
-        notifyHost("select-model", { modelId: modelButton.dataset.modelId, label });
+        // The provider page is authoritative. Do not optimistically change the
+        // label/reasoning state: if its menu has drifted or the model is gated,
+        // Shiki must keep showing the model that is actually active.
+        notifyHost("select-model", {
+          modelId: normLabel(label).replace(/[^a-z0-9.]+/g, "-"),
+          label
+        });
       });
     }
 
@@ -1918,14 +2013,15 @@
       flash(control);
       const entry = currentModelEntry();
       const items = effortItemsFor(entry);
+      const toggles = togglesFor(entry);
       if (!items.length) return;
       openMenu(
         "right",
         items,
-        (item) => (entry.toggle && item === entry.toggle ? toggleOn : item === currentEffortLabel),
+        (item) => (toggles.includes(item) ? toggleOn : item === currentEffortLabel),
         (label) => {
           // The toggle flips independently; any other item sets the reasoning level.
-          if (entry.toggle && label === entry.toggle) {
+          if (toggles.includes(label)) {
             toggleOn = !toggleOn;
           } else {
             currentEffortLabel = label;
@@ -1935,7 +2031,7 @@
             picked: label,
             label: currentEffortLabel,
             effortLevel: normLabel(currentEffortLabel),
-            toggle: entry.toggle ? { name: entry.toggle, on: toggleOn } : null
+            toggle: toggles.includes(label) ? { name: label, on: toggleOn } : null
           });
         }
       );
@@ -2095,6 +2191,13 @@
         const toast = document.querySelector(".skin-toast");
         if (toast) toast.classList.remove("is-visible");
       }
+    } else if (message.type === "selection-result" && message.ok === false) {
+      const name = message.control === "effort" ? "reasoning option" : "model";
+      showToast(message.reason === "selector-not-found"
+        ? `The ${currentProvider} ${name} control is not available for this account.`
+        : `Couldn't find “${message.label || name}” in the current ${currentProvider} menu.`);
+    } else if (message.type === "voice-result" && message.ok === false) {
+      showToast(`${currentProvider} voice mode isn't available in this browser or plan.`);
     }
   });
 
@@ -2132,6 +2235,8 @@
           // only while no explicit tier selection has ever been stored.
           applyTiers({ ...providerTiers, ChatGPT: changes[LEGACY_CHATGPT_PRO_KEY].newValue === true ? "Pro" : "Free" });
         }
+        if (changes[PLAN_MODE_KEY]) applyPlanModes(changes[PLAN_MODE_KEY].newValue);
+        if (changes[CAPABILITIES_KEY]) applyDetectedCapabilities(changes[CAPABILITIES_KEY].newValue);
       });
     }
   } catch {

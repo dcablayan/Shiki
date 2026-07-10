@@ -1,6 +1,6 @@
 # Chrome Web Store Prep
 
-Last reviewed: July 1, 2026.
+Last reviewed: July 9, 2026.
 
 Launch note: Shiki v1.3.0 is the current Chrome Web Store release package.
 Chrome Web Store is the only currently available public distribution path;
@@ -46,12 +46,12 @@ Applied compliance changes:
 | Background | MV3 service worker in `background.js`. | Reviewable and self-contained. | Good. |
 | Remote code | No remote JS, no `eval`, no `Function`, no `importScripts`. `index.html` loads packaged `skin.js`. | MV3 prohibits remotely hosted executable logic; image resources are allowed when not executable logic. | Good. Declare "No remote code" in dashboard. |
 | Permissions | Now only `"storage"` plus scoped host permissions for the supported AI chat hosts. | Minimum-permission policy favors narrow permissions. Removed unneeded `activeTab` and `tabs`; `chrome.tabs.query()` and `tabs.sendMessage()` can be used without the `tabs` permission when not querying sensitive tab fields. | Done. |
-| Host permissions | Scoped to `chatgpt.com`, `chat.openai.com`, `claude.ai`, `gemini.google.com`. | Narrower than broad host patterns. Still sensitive because the extension reads page content on those sites. | Keep and justify clearly. |
+| Host permissions | Scoped to 17 exact host patterns for 14 supported AI providers. | Narrower than broad host patterns. Still sensitive because the extension reads page content on those sites. | Keep each host justified in the privacy tab and reviewer instructions. |
 | User data | Reads conversation/page content locally; stores settings/profile image/pins/aliases locally; sends prompts/images to the AI site's own composer only on user action. | Because the extension handles website content/user-generated content locally, a privacy policy is still required. | Added `PRIVACY.md`; use `https://github.com/dcablayan/Shiki/blob/main/PRIVACY.md` once pushed. |
 | Network | No Shiki backend, telemetry, ads, or analytics. May render HTTPS images already present on the AI page. | Privacy policy and dashboard disclosures must not say "no network" absolutely. | Covered in `PRIVACY.md`. |
 | Listing assets | Existing 16/32/48/128 icons, screenshots, and promo tiles are in `store-assets/`. | Store listing needs at least one screenshot and a 128x128 icon; dashboard may request promo assets. | Ready. |
 | Review testing | Functionality requires opening a supported AI provider page. No Shiki account required. | Test instructions are optional but useful if reviewer needs a paid or restricted account. | Drafted in `docs/chrome-webstore-listing.md`. |
-| Packaging | README had a manual `zip` command. | Easy to accidentally include `.git`, local files, or wrong root. | Added `scripts/package-webstore.sh`. |
+| Packaging | Pinned local build step minifies only the staged Store artifact, validates it, fixes timestamps, and sorts ZIP entries. | Keeps readable source while reducing review/upload size and making identical builds reproducible. | 67,405-byte v1.5.0 candidate; two builds must produce the same SHA-256 before upload. |
 
 ## Data inventory for dashboard
 
@@ -78,6 +78,8 @@ Approved text-only copy pass completed:
 - "Disguise" UI copy was replaced with "style" copy.
 - ChatGPT Pro popup copy now says options are shown/hidden rather than access-grant language.
 - Publisher/developer name is Lapetus Software.
+- Promo copy describes the count and multilingual workspace without presenting a
+  keyword-style list of provider brands.
 
 Remaining visual review item: `icons/` should still be reviewed against the branding guidelines before upload.
 
@@ -85,7 +87,14 @@ Remaining visual review item: `icons/` should still be reviewed against the bran
 
 - Public version: `1.3.0`.
 - Public distribution: Chrome Web Store now; Safari coming soon.
-- Upload package: `dist/shiki-chrome-webstore-v1.3.0.zip`.
-- Release focus: per-provider plan tiers, plan-aware model/reasoning menus,
-  out-of-plan model warning, thinking indicator polish, and model detection
-  cleanup.
+- Next candidate: `1.5.0`.
+- Candidate upload package: `dist/shiki-chrome-webstore-v1.5.0.zip`.
+- Candidate size: 67,405 bytes.
+- Candidate SHA-256: `2b674d718c9fa2eb0e52cb220fb5d8007a5d92b23141582193973258ce3c0e66`.
+- Candidate focus: release-scoped capability discovery, exact current-model
+  validation, selector-type-aware controls, corrected consumer plan inference,
+  14-provider support, nine native interface locales, and provider-native
+  voice/live launch.
+- Launch gate: the available ChatGPT, Gemini, and Claude accounts passed the
+  signed-in selector smoke test. The other provider adapters remain automated-
+  test-only until matching signed-in accounts are available.
