@@ -49,37 +49,6 @@ warning is expected while the publisher account is new.**
 - Adds nine interface languages, a reproducible optimized Store package, and
   refreshed Chrome Web Store promotional assets for the v1.5 provider set.
 
-## What's New In 1.4.2
-
-- Keeps provider-native model and reasoning menus visually hidden while Shiki
-  confirms a selection, then closes them before returning control to the user.
-
-## What's New In 1.4.1
-
-- Fixes Free-tier ChatGPT detection so the unavailable model picker stays disabled.
-- Keeps Shiki's selected-model label tied to the provider's confirmed state.
-- Matches branded Gemini labels to shortened native rows and recognizes Claude's Fable 5, Sonnet 5, and Opus 4.8 menu.
-- Improves Gemini and Claude plan-class detection from live capabilities and account labels.
-
-## What's New In 1.4.0
-
-- Detects the models, reasoning levels, modes, voice availability, and plan
-  class exposed to the signed-in account across 14 AI chat providers; manual
-  tiers remain a fallback.
-- Routes model and reasoning selections through each provider's real controls
-  instead of changing Shiki's label only.
-- Adds Grok, DeepSeek, Copilot, Perplexity, Meta AI, Character.AI, Poe, Pi,
-  Vibe (formerly Le Chat), Qwen, and Kimi support.
-- Includes future-ready recognition for GPT-5.6 Sol, Terra, and Luna, but does
-  not offer them in ChatGPT today because OpenAI's current preview excludes
-  ChatGPT consumer plans.
-- Adds a microphone button that opens the provider's own voice or live mode when
-  that control is available, without adding a Shiki microphone permission.
-- Reports selector failures in the document UI instead of silently pretending a
-  model or reasoning change succeeded.
-- Adds native English, Spanish, French, German, Brazilian Portuguese, Japanese,
-  Korean, Simplified Chinese, and Traditional Chinese interface localization.
-
 ## Preview
 
 ![Shiki document workspace showing an AI chat rendered as a Docs-style page](store-assets/screenshot-workspace-1280x800.png)
