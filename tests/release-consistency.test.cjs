@@ -29,12 +29,15 @@ test("all manifest host lists are identical", () => {
 });
 
 test("v1.5 release metadata is internally consistent", () => {
+  const readme = read("README.md");
   assert.equal(manifest.version, "1.5.0");
   assert.equal(pkg.version, manifest.version);
   assert.equal(lock.version, manifest.version);
   assert.equal(lock.packages[""].version, manifest.version);
-  assert.match(read("README.md"), /GitHub%20release-v1\.5\.0/);
-  assert.match(read("README.md"), /releases\/download\/v1\.5\.0\/shiki-chrome-webstore-v1\.5\.0\.zip/);
+  assert.match(readme, /GitHub%20release-v1\.5\.0/);
+  assert.match(readme, /releases\/download\/v1\.5\.0\/shiki-chrome-webstore-v1\.5\.0\.zip/);
+  assert.match(readme, /## What's New In 1\.5\.0/);
+  assert.doesNotMatch(readme, /## What's New In 1\.[0-4]/);
   assert.match(read("docs/chrome-webstore-listing.md"), /Candidate version:\s*\n\s*1\.5\.0/);
   assert.match(read("docs/chrome-webstore-prep.md"), /Next candidate: `1\.5\.0`/);
 });

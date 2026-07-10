@@ -31,23 +31,18 @@ warning is expected while the publisher account is new.**
 
 ## What's New In 1.5.0
 
-- Removes stale capability snapshots on update and versions every new scan, so
-  retired or truncated labels such as Claude `Opus 4` cannot survive an upgrade.
-- Updates current consumer fallbacks for Claude, Gemini, Grok, DeepSeek, Qwen,
-  and Kimi, including Opus 4.8, Gemini 3.1/3.5, Grok 4.5, DeepSeek V4, and K2.6.
-- Stops inferring a paid Gemini plan from the Pro model row now that Google
-  exposes the model family across consumer tiers.
-- Distinguishes models, conversation modes, Poe bots, Character.AI chat styles,
-  and single-assistant experiences instead of presenting them as one control type.
-- Adds Character.AI chat-style discovery, Poe bot-row discovery, the full current
-  Grok and Kimi plan ladders, and Qwen3.6 Flash/35B-A3B fallbacks.
-- Adds native support and public documentation for ChatGPT, Claude, Gemini,
-  Grok, DeepSeek, Copilot, Perplexity, Meta AI, Character.AI, Poe, Pi, Le Chat,
-  Qwen, and Kimi in one 14-provider release.
-- Fixes the workspace, toolbar, and keyboard visibility toggles; the shortcut is
-  now `Alt+Shift+D` (`Option+Shift+D` on macOS).
-- Adds nine interface languages, a reproducible optimized Store package, and
-  refreshed Chrome Web Store promotional assets for the v1.5 provider set.
+- **Use one familiar workspace across 14 AI chats.** Keep the same document-style
+  layout as you move between providers instead of relearning every interface.
+- **Choose models and reasoning modes with confidence.** Shiki follows the options
+  available to your account and stays aligned with the provider's actual selection.
+- **Spend less time configuring things.** Your plan, available controls, and voice
+  features are detected automatically, with manual controls available when needed.
+- **Work the way you prefer.** Rich formatting, images, voice handoff, local chat
+  organization, and nine interface languages are available in one place.
+- **Stay in control of the workspace.** Hide or restore Shiki from the page, the
+  extension popup, or `Alt+Shift+D` (`Option+Shift+D` on macOS).
+- **Keep your activity private.** Shiki remains local-first with no Shiki account,
+  backend, ads, analytics, or telemetry.
 
 ## Preview
 
