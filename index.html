@@ -686,6 +686,59 @@
       display: none;
     }
 
+    /* Reasoning/mode selector: a labeled pill (the old "+" glyph hid the
+       current level behind a screen-reader-only span). */
+    .effort-title-button {
+      height: 28px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      border-radius: 14px;
+      padding: 0 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #3c4043;
+      max-width: 140px;
+    }
+
+    .effort-title-button .control-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .effort-title-button:hover,
+    .effort-title-button.is-active {
+      background: #edf2f8;
+    }
+
+    .effort-title-button:disabled {
+      opacity: 0.45;
+      cursor: default;
+      background: none;
+    }
+
+    .effort-title-button .icon {
+      width: 14px;
+      height: 14px;
+      color: #5f6368;
+    }
+
+    /* Section headings inside control menus (Mode / Reasoning / Features). */
+    .skin-menu-heading {
+      padding: 7px 12px 3px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      color: #5f6368;
+    }
+
+    .skin-menu-heading:not(:first-child) {
+      border-top: 1px solid #e4e9ef;
+      margin-top: 4px;
+    }
+
     /* Product-surface switcher (ChatGPT Chat/Work, Claude Chat/Cowork).
        Hidden until the host page exposes a surface radio pair. */
     .surface-title-button {
@@ -1880,7 +1933,10 @@
               <span class="control-label">Chat</span>
               <svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
             </button>
-            <button class="add-tab" data-action="select-effort" data-effort-level="high" aria-label="Effort: High" title="Effort: High"><span class="control-label sr-only">High</span><span aria-hidden="true">+</span></button>
+            <button class="effort-title-button" data-action="select-effort" data-effort-level="high" aria-label="Effort: High" title="Effort: High">
+              <span class="control-label">High</span>
+              <svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+            </button>
           </div>
           <div class="chat-search">
             <svg class="icon chat-search-icon" aria-hidden="true"><use href="#i-search"/></svg>

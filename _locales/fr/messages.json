@@ -340,5 +340,14 @@
   },
   "switchSurface": {
     "message": "Changer de surface du produit"
+  },
+  "menuModes": {
+    "message": "Mode"
+  },
+  "menuReasoning": {
+    "message": "Raisonnement"
+  },
+  "menuFeatures": {
+    "message": "Fonctions"
   }
 }

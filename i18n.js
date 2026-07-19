@@ -115,7 +115,10 @@
     popupDiagnostics: "Provider support & diagnostics",
     popupCacheNote: "Cache: $1 hits · $2 misses · $3 invalidations",
     popupCacheAge: "scanned $1 s ago",
-    switchSurface: "Switch product surface"
+    switchSurface: "Switch product surface",
+    menuModes: "Mode",
+    menuReasoning: "Reasoning",
+    menuFeatures: "Features"
   };
 
   function substitute(message, substitutions) {

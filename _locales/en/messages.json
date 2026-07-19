@@ -340,5 +340,14 @@
   },
   "switchSurface": {
     "message": "Switch product surface"
+  },
+  "menuModes": {
+    "message": "Mode"
+  },
+  "menuReasoning": {
+    "message": "Reasoning"
+  },
+  "menuFeatures": {
+    "message": "Features"
   }
 }

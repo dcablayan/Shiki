@@ -340,5 +340,14 @@
   },
   "switchSurface": {
     "message": "제품 서피스 전환"
+  },
+  "menuModes": {
+    "message": "모드"
+  },
+  "menuReasoning": {
+    "message": "추론"
+  },
+  "menuFeatures": {
+    "message": "기능"
   }
 }

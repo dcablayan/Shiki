@@ -3112,8 +3112,10 @@
     // poll rather than fire a single timed shot. Each tick does ONE thing: ensure
     // the menu is open, click the target if visible, or open a model submenu.
     // Self-closes (Escape) when nothing matches.
-    const hostLabel = location.hostname.includes("deepseek")
-      ? (/\bpro\b/i.test(label) ? "Expert" : (/\bflash\b/i.test(label) ? "Instant" : label))
+    // Resolve provider renames so a stale label from an old cache or the
+    // static catalog still clicks the row the host actually shows today.
+    const hostLabel = ADAPTERS?.resolveModelAlias
+      ? ADAPTERS.resolveModelAlias(provider().name, label)
       : label;
     // Providers can leave hidden duplicate pickers mounted between responsive
     // layouts. Discovery already ignores those; selection must use the same rule

@@ -340,5 +340,14 @@
   },
   "switchSurface": {
     "message": "切换产品界面"
+  },
+  "menuModes": {
+    "message": "模式"
+  },
+  "menuReasoning": {
+    "message": "推理"
+  },
+  "menuFeatures": {
+    "message": "功能"
   }
 }

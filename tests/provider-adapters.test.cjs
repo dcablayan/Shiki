@@ -27,8 +27,11 @@ test("maps all supported production hosts", () => {
 test("recognizes model labels and resolves provider renames to current names", () => {
   assert.deepEqual(
     Array.from(adapters.recognizeModels("ChatGPT", ["GPT-5.6 Sol", "Instant 5.5", "GPT‑5.4 Thinking", "GPT 5.6 Terra", "Medium"])),
-    ["GPT-5.6 Sol", "Instant 5.5", "GPT-5.4", "GPT-5.6 Terra"]
+    ["GPT-5.6 Sol", "GPT-5.4", "GPT-5.6 Terra"]
   );
+  // "Instant 5.5" is the badged Instant reasoning row, never a model: it must
+  // be purged from menus and stale caches alike.
+  assert.deepEqual(Array.from(adapters.sanitizeModelLabels("ChatGPT", ["Instant 5.5", "GPT-5.5"])), ["GPT-5.5"]);
   // "GPT-5.5" is still a distinct pickable model in the live submenu
   // (verified 2026-07-18), so it stays recognizable as itself.
   assert.deepEqual(Array.from(adapters.recognizeModels("ChatGPT", ["GPT-5.5"])), ["GPT-5.5"]);
@@ -278,7 +281,7 @@ test("availability distinguishes confirmed, uncertain, unavailable, unknown", ()
 test("current fallback catalogs reflect the signed-in audit", () => {
   assert.deepEqual(
     Array.from(adapters.PROVIDERS.ChatGPT.models.map((model) => model.label)),
-    ["GPT-5.6 Sol", "Instant 5.5"]
+    ["GPT-5.6 Sol", "GPT-5.5"]
   );
   const chatgpt = adapters.PROVIDERS.ChatGPT.models[0];
   const extraHigh = chatgpt.efforts.find((effort) => effort.label === "Extra High");

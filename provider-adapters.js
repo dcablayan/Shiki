@@ -18,10 +18,13 @@
       defaultModel: { id: "gpt-5.6-sol", label: "GPT-5.6 Sol" },
       // Reasoning ladder live-verified on a Pro account 2026-07-18:
       // Instant / Medium / High / Extra High / Pro (the old "Pro Standard" and
-      // "Pro Extended" labels are retired and alias onto "Pro").
+      // "Pro Extended" labels are retired and alias onto "Pro"). The "Instant
+      // 5.5" row in the pill is the Instant reasoning value (badged with the
+      // model it runs), NOT a pickable model — the model submenu lists
+      // GPT-5.6 Sol / GPT-5.5 / legacy entries.
       models: [
         { label: "GPT-5.6 Sol", minTier: "Free", efforts: ["Instant", { label: "Medium", minTier: "Plus" }, { label: "High", minTier: "Plus" }, { label: "Extra High", minTier: "Pro" }, { label: "Pro", minTier: "Pro" }], default: "Instant" },
-        { label: "Instant 5.5", minTier: "Free", efforts: ["Instant"], default: "Instant" }
+        { label: "GPT-5.5", minTier: "Free", efforts: ["Instant"], default: "Instant" }
       ],
       modes: [],
       effortLabels: ["Instant", "Medium", "High", "Extra High", "Pro"],
@@ -123,6 +126,9 @@
       modes: ["Instant", "Expert", "Vision"],
       effortLabels: [],
       toggles: ["DeepThink", "Search"],
+      // The DeepThink/Search chips are always present in DeepSeek's composer
+      // (live-verified), so the catalog fallback may offer them undetected.
+      togglesAlwaysPresent: true,
       surfaces: [],
       tools: [],
       aliases: {},
@@ -390,6 +396,11 @@
 
   function sanitizeModelLabels(provider, values) {
     const normalized = unique((values || []).map((value) => resolveModelAlias(provider, value)));
+    if (provider === "ChatGPT") {
+      // "Instant 5.5" (the badged Instant reasoning row) briefly shipped as a
+      // model label; it is a reasoning value, never a pickable model.
+      return normalized.filter((label) => !/^instant\b/i.test(label));
+    }
     if (provider !== "Claude") return normalized;
 
     // Claude 4 and 4.1 are retired, and a bare family major such as "Opus 4"
@@ -474,10 +485,10 @@
     // ("Opus 4.8For complex tasks"), so version numbers end with a (?![0-9.])
     // lookahead instead of \b, and suffix words allow a following capital.
     if (provider === "ChatGPT") {
-      matches = joined.match(/\b(?:GPT[-\s]?[0-9]+(?:\.[0-9]+)*(?:\s+(?:Sol|Terra|Luna))?|Instant\s*[0-9]+(?:\.[0-9]+)+(?![0-9.])|o[0-9]+(?:[-\s][a-z0-9]+)?\b)/gi) || [];
+      matches = joined.match(/\b(?:GPT[-\s]?[0-9]+(?:\.[0-9]+)*(?:\s+(?:Sol|Terra|Luna))?|o[0-9]+(?:[-\s][a-z0-9]+)?\b)/gi) || [];
       matches = matches.map((value) => /^gpt/i.test(value)
         ? `GPT-${value.replace(/^gpt[-\s]?/i, "").replace(/\b(sol|terra|luna)\b/i, (word) => word[0].toUpperCase() + word.slice(1).toLowerCase())}`
-        : (/^instant/i.test(value) ? value.replace(/^instant\s*/i, "Instant ") : value.toLowerCase()));
+        : value.toLowerCase());
     } else if (provider === "Claude") {
       matches = joined.match(/\b(?:Claude\s+)?(?:Fable|Opus|Sonnet|Haiku)\s+[0-9]+(?:\.[0-9]+)*(?![0-9.])/gi) || [];
       matches = matches.map((value) => value.replace(/^Claude\s+/i, "").replace(/^(fable|opus|sonnet|haiku)/i, (word) => word[0].toUpperCase() + word.slice(1).toLowerCase()));

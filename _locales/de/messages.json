@@ -340,5 +340,14 @@
   },
   "switchSurface": {
     "message": "Produktbereich wechseln"
+  },
+  "menuModes": {
+    "message": "Modus"
+  },
+  "menuReasoning": {
+    "message": "Denkstufe"
+  },
+  "menuFeatures": {
+    "message": "Funktionen"
   }
 }

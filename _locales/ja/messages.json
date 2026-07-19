@@ -340,5 +340,14 @@
   },
   "switchSurface": {
     "message": "プロダクトサーフェスを切り替え"
+  },
+  "menuModes": {
+    "message": "モード"
+  },
+  "menuReasoning": {
+    "message": "推論"
+  },
+  "menuFeatures": {
+    "message": "機能"
   }
 }

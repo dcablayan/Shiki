@@ -308,7 +308,12 @@
   function togglesFor(entry) {
     const capabilities = capabilitiesFor();
     if (usingDetectedCapabilities() && capabilities) return (capabilities.toggles || []).slice();
-    return entry?.toggle ? [entry.toggle] : [];
+    if (entry?.toggle) return [entry.toggle];
+    // Provider-level toggles appear in the fallback only when the provider
+    // always renders them (DeepSeek's DeepThink/Search chips); detect-only
+    // toggles (Grok's Search) stay hidden until a scan confirms them.
+    const config = PROVIDER_CONFIG[currentProvider] || {};
+    return config.togglesAlwaysPresent ? (config.toggles || []).slice() : [];
   }
 
   // Operating modes (Grok Fast/Auto/Expert/Heavy, DeepSeek Instant/Expert/
@@ -394,7 +399,10 @@
     if (hasToggle) parts.push(`${toggleName} ${toggleOn ? "on" : "off"}`);
     const desc = parts.join(" · ") || t("reasoning");
 
-    if (labelSpan) labelSpan.textContent = currentEffortLabel || toggleName;
+    if (labelSpan) {
+      labelSpan.textContent = currentEffortLabel
+        || (hasToggle ? `${toggleName} ${toggleOn ? "on" : "off"}` : "");
+    }
     effortButton.setAttribute("aria-label", `Reasoning: ${desc}`);
     effortButton.title = `Reasoning: ${desc}`;
     effortButton.dataset.effortLevel = normLabel(currentEffortLabel);
@@ -1990,24 +1998,40 @@
 
   // `isChecked` is a predicate so a menu can mark several items independently
   // (e.g. a selected reasoning level plus an on/off thinking toggle).
-  function openMenu(align, items, isChecked, onSelect) {
+  // `sections` is either a flat array of item strings, or an array of
+  // { title, items } groups — group headings render only when more than one
+  // non-empty group exists, so single-kind menus stay clean.
+  function openMenu(align, sections, isChecked, onSelect) {
     closeMenu();
     if (!titleRow) return;
     const menu = document.createElement("div");
     menu.className = "skin-menu";
     menu.style[align] = "0";
-    items.forEach((item) => {
-      const option = document.createElement("button");
-      option.type = "button";
-      option.className = "skin-menu-item";
-      option.setAttribute("aria-checked", String(!!isChecked(item)));
-      option.textContent = item;
-      option.addEventListener("click", (event) => {
-        event.stopPropagation();
-        closeMenu();
-        onSelect(item);
+    const grouped = Array.isArray(sections) && sections.length
+      && typeof sections[0] === "object" && sections[0] !== null && Array.isArray(sections[0].items)
+      ? sections
+      : [{ title: "", items: sections || [] }];
+    const populated = grouped.filter((section) => section.items && section.items.length);
+    populated.forEach((section) => {
+      if (section.title && populated.length > 1) {
+        const heading = document.createElement("div");
+        heading.className = "skin-menu-heading";
+        heading.textContent = section.title;
+        menu.appendChild(heading);
+      }
+      section.items.forEach((item) => {
+        const option = document.createElement("button");
+        option.type = "button";
+        option.className = "skin-menu-item";
+        option.setAttribute("aria-checked", String(!!isChecked(item)));
+        option.textContent = item;
+        option.addEventListener("click", (event) => {
+          event.stopPropagation();
+          closeMenu();
+          onSelect(item);
+        });
+        menu.appendChild(option);
       });
-      menu.appendChild(option);
     });
     titleRow.appendChild(menu);
     openMenuEl = menu;
@@ -2104,10 +2128,18 @@
       const items = effortItemsFor(entry);
       const toggles = togglesFor(entry);
       if (!items.length) return;
+      // Present modes, reasoning levels, and feature toggles as labelled
+      // groups instead of one undifferentiated list.
+      const modes = modesForMenu();
+      const reasoning = effortsFor(entry).filter((label) => !modes.some((mode) => normLabel(mode) === normLabel(label)));
       openMenu(
         "right",
-        items,
-        (item) => (toggles.includes(item) ? toggleOn : item === currentEffortLabel),
+        [
+          { title: t("menuModes"), items: modes },
+          { title: t("menuReasoning"), items: reasoning },
+          { title: t("menuFeatures"), items: toggles }
+        ],
+        (item) => (toggles.includes(item) ? toggleOn : normLabel(item) === normLabel(currentEffortLabel)),
         (label) => {
           // The toggle flips independently; any other item sets the reasoning level.
           if (toggles.includes(label)) {

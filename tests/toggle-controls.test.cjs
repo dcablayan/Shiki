@@ -38,3 +38,12 @@ test("surface switching is wired end to end", () => {
   assert.match(skin, /syncSurfaceControl\(\)/);
   assert.match(read("index.html"), /data-action="select-surface"/);
 });
+
+test("the reasoning control shows its current value and groups menu items", () => {
+  const html = read("index.html");
+  assert.match(html, /effort-title-button/);
+  assert.doesNotMatch(html, /control-label sr-only/);
+  const skin = read("skin.js");
+  assert.match(skin, /menuReasoning/);
+  assert.match(skin, /skin-menu-heading/);
+});
