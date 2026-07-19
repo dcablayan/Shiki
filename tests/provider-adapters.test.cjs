@@ -158,6 +158,27 @@ test("tools and surfaces stay separate from models and modes", () => {
   assert.deepEqual(Array.from(adapters.PROVIDERS.Vibe.models.map((model) => model.label)), ["Vibe"]);
 });
 
+test("product surfaces are detected from segmented radio state", () => {
+  // ChatGPT's top-bar Chat/Work pair (aria-checked radios, verified live).
+  const chatgpt = adapters.recognizeSurfaces("ChatGPT", [
+    { text: "Chat", checked: true },
+    { text: "Work", checked: false }
+  ]);
+  assert.deepEqual(Array.from(chatgpt.surfaces), ["Chat", "Work"]);
+  assert.equal(chatgpt.active, "Chat");
+  // Claude's Chat/Cowork radios share the popup with the Extended switch,
+  // which must not be mistaken for a surface.
+  const claude = adapters.recognizeSurfaces("Claude", [
+    { text: "Cowork", checked: true },
+    { text: "Chat", checked: false },
+    { text: "ExtendedAlways uses deep reasoning", checked: true }
+  ]);
+  assert.deepEqual(Array.from(claude.surfaces), ["Chat", "Cowork"]);
+  assert.equal(claude.active, "Cowork");
+  // Providers without a surface switcher report nothing.
+  assert.deepEqual(adapters.recognizeSurfaces("Gemini", [{ text: "Chat", checked: true }]).surfaces.length, 0);
+});
+
 test("toggle states are read from switch semantics, not visible text", () => {
   assert.deepEqual(
     { ...adapters.recognizeToggleStates("Claude", [{ text: "Extended thinking", checked: true }]) },

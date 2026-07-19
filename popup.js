@@ -145,7 +145,10 @@ function renderDetection(page, diagnostics) {
     providerChip.textContent = provider || t("popupNoProvider");
     providerChip.classList.toggle("is-idle", !provider);
   }
-  if (dProvider) dProvider.textContent = provider || "—";
+  // Show the active product surface (ChatGPT Chat/Work, Claude Chat/Cowork)
+  // when the provider exposes a surface switcher.
+  const surface = capabilities?.activeSurface || "";
+  if (dProvider) dProvider.textContent = provider ? (surface ? `${provider} · ${surface}` : provider) : "—";
 
   const plan = capabilities?.plan;
   if (dPlan) dPlan.textContent = plan?.label || "—";

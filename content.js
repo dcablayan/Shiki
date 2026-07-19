@@ -1943,6 +1943,8 @@
       toggleStates: {},
       modelBadges: {},
       activeMode: "",
+      surfaces: [],
+      activeSurface: "",
       voiceAvailable: !!findVoiceControl(),
       texts,
       plan: { label: "Detecting…", confidence: "low", source: "pending" },
@@ -2132,6 +2134,11 @@
       const toggleStates = ADAPTERS?.recognizeToggleStates
         ? ADAPTERS.recognizeToggleStates(config.name, toggleEntries)
         : {};
+      // Product surfaces (ChatGPT Chat/Work, Claude Chat/Cowork) are a
+      // segmented radio pair captured by the same checked-state pass.
+      const surfaceInfo = ADAPTERS?.recognizeSurfaces
+        ? ADAPTERS.recognizeSurfaces(config.name, toggleEntries)
+        : { surfaces: [], active: "" };
       // The currently selected operating mode, read from checked-state rows
       // rather than visible text ordering.
       const checkedTexts = toggleEntries.filter((entry) => entry.checked).map((entry) => entry.text);
@@ -2162,6 +2169,8 @@
         toggleStates,
         modelBadges,
         activeMode: activeModes[0] || "",
+        surfaces: surfaceInfo.surfaces,
+        activeSurface: surfaceInfo.active,
         voiceAvailable: !!findVoiceControl(),
         updatedAt: Date.now()
       };

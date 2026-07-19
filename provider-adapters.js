@@ -565,6 +565,33 @@
     return config.toggles.filter((label) => (values || []).some((text) => toggleMatchesText(label, text)));
   }
 
+  // Product surfaces (ChatGPT's Chat/Work, Claude's Chat/Cowork) render as a
+  // segmented radio pair. Match checked-state entries against the provider's
+  // configured surfaces to report which surfaces exist and which is active.
+  function recognizeSurfaces(provider, entries) {
+    const config = PROVIDERS[provider] || PROVIDERS.AI;
+    const labels = (config.surfaces || []).map(optionLabel);
+    const found = [];
+    let active = "";
+    (entries || []).forEach((entry) => {
+      if (!entry || typeof entry.checked !== "boolean") return;
+      const textCompact = compact(entry.text);
+      let best = null;
+      labels.forEach((label) => {
+        const labelCompact = compact(label);
+        if (!labelCompact) return;
+        const rank = textCompact === labelCompact ? 2 : textCompact.startsWith(labelCompact) ? 1 : 0;
+        if (rank && (!best || rank > best.rank || labelCompact.length > compact(best.label).length)) {
+          best = { label, rank };
+        }
+      });
+      if (!best) return;
+      if (!found.includes(best.label)) found.push(best.label);
+      if (entry.checked) active = best.label;
+    });
+    return { surfaces: labels.filter((label) => found.includes(label)), active };
+  }
+
   // Active on/off state for known feature toggles, read from switch/radio
   // semantics rather than visible text. `entries` = [{ text, checked }].
   function recognizeToggleStates(provider, entries) {
@@ -743,6 +770,8 @@
         if (clean.length) modelBadges[resolved] = clean;
       });
     }
+    const surfaceLabels = (config.surfaces || []).map(optionLabel);
+    const surfaces = unique(snapshot.surfaces || []).filter((label) => surfaceLabels.includes(label));
     const nativeControl = snapshot.nativeControl === true || snapshot.modelSelector === true;
     const optionsVerified = snapshot.optionsVerified === true
       && (models.length > 1 || modes.length > 0 || efforts.length > 0 || toggles.length > 0);
@@ -762,6 +791,8 @@
       nativeControl,
       optionsVerified,
       activeMode: modes.includes(snapshot.activeMode) ? snapshot.activeMode : "",
+      surfaces,
+      activeSurface: surfaces.includes(snapshot.activeSurface) ? snapshot.activeSurface : "",
       // A native control being present keeps the selector usable even when the
       // option list could not be verified (availability = "uncertain").
       modelSelector: nativeControl,
@@ -781,6 +812,7 @@
     recognizeModes,
     recognizeToggles,
     recognizeToggleStates,
+    recognizeSurfaces,
     resolveModelAlias,
     sanitizeModelLabels,
     sanitizeCapabilitySnapshot,
