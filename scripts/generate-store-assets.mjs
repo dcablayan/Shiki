@@ -246,7 +246,7 @@ const screenshotTwo = shikiPreviewDocument("Shiki screenshot compose", {
   capabilities: {
     provider: "Kimi",
     schemaVersion: 7,
-    extensionVersion: "1.7.0",
+    extensionVersion: "1.7.1",
     scanned: true,
     nativeControl: true,
     modelsVerified: true,

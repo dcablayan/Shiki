@@ -18,3 +18,4 @@ shiki-chrome-webstore-v*/
 # Local signed-in QA notes and screenshots (may contain account/chat details)
 docs/audit-*.md
 docs/audit-evidence*/
+dev-reload.txt

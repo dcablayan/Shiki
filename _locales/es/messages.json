@@ -352,5 +352,8 @@
   },
   "menuNotConfirmed": {
     "message": "No está en el menú actual"
+  },
+  "menuUnverified": {
+    "message": "Sin verificar"
   }
 }

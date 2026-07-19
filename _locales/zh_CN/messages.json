@@ -352,5 +352,8 @@
   },
   "menuNotConfirmed": {
     "message": "当前菜单中不可用"
+  },
+  "menuUnverified": {
+    "message": "未验证"
   }
 }

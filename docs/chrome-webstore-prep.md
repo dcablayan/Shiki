@@ -87,13 +87,13 @@ Remaining visual review item: `icons/` should still be reviewed against the bran
 
 - Public version: `1.3.0`.
 - Public distribution: Chrome Web Store now; Safari coming soon.
-- Next candidate: `1.7.0`.
-- Candidate upload package: `dist/shiki-chrome-webstore-v1.7.0.zip`.
-- Candidate size: 84,249 bytes.
-- Candidate SHA-256: `1c9a6ff0195702a3bdad4b43a171fdde811234830997a4a66dc501f6ede11ded`.
-- Candidate focus: live-verified model, mode, effort, toggle, and product-surface
-  discovery; nested and role-less selector support; stale-cache rejection;
-  14-provider support; and nine native interface locales.
+- Next candidate: `1.7.1`.
+- Candidate upload package: `dist/shiki-chrome-webstore-v1.7.1.zip`.
+- Candidate size: 84,939 bytes.
+- Candidate SHA-256: `e9e15199d61e386c9b2c9fcc3565ad52205669fd3c2b631e21aab727fd857275`.
+- Candidate focus: verified model and reasoning switching with retry; usable
+  unverified choices; host-hydration frame recovery; and more precise ChatGPT
+  o-series model detection.
 - Launch gate: ChatGPT, Claude, Gemini, Grok, DeepSeek, Perplexity, Vibe, Qwen,
   and Kimi passed signed-in or active-session selector audits. Copilot, Meta AI,
   Character.AI, and Poe safely disable unverified selectors while signed out;

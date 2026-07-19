@@ -174,6 +174,10 @@
   let capabilityScanPromise = null;
   let lastCapabilityScan = 0;
   let capabilityErrorRetries = 0;
+  let lastFrameRemountAt = 0;
+  let frameRemountWindowStart = 0;
+  let frameRemountCount = 0;
+  let frameKeeperObserver = null;
   let lastPostedState = null;
   let nativeControlMaskDepth = 0;
 
@@ -2649,7 +2653,50 @@
   // Avoid repeatedly structured-cloning and re-rendering an unchanged transcript.
   // The periodic heartbeat still scans the host page, but it only crosses the
   // iframe boundary when something visible or actionable actually changed.
+  // Host apps that hydrate or reconcile at the document level (ChatGPT early,
+  // Claude ~7s after load) sweep foreign <html> children, detaching the
+  // workspace frame. Remount when that happens — rate-limited, and giving up
+  // if a page removes it persistently so we never fight a remover forever.
+  function remountFrameIfDetached() {
+    if (!frame || frame.isConnected) return;
+    if (!enabled || voicePassthrough || !isSupportedRoute()) return;
+    const now = Date.now();
+    if (now - lastFrameRemountAt <= 1200) return;
+    if (now - frameRemountWindowStart > 60000) {
+      frameRemountWindowStart = now;
+      frameRemountCount = 0;
+    }
+    if (frameRemountCount >= 8) return;
+    frameRemountCount += 1;
+    lastFrameRemountAt = now;
+    // Reattach directly (not ensureFrame) so a hidden workspace stays hidden:
+    // remounting must restore presence, never override visibility choices.
+    if (!document.getElementById(FRAME_ID)) {
+      lastPostedState = null;
+      document.documentElement.appendChild(frame);
+    }
+    if (!frame.hidden) document.documentElement.classList.add("shiki-docs-skin-active");
+  }
+
+  // The sweep can land while the tab is hidden (no heartbeat), so listen for
+  // the removal itself instead of guessing times. The short delay lets a
+  // wholesale reconciliation finish before we re-append.
+  function watchFrameRemoval() {
+    if (frameKeeperObserver) return;
+    frameKeeperObserver = new MutationObserver(() => {
+      if (!frame || frame.isConnected) return;
+      window.setTimeout(remountFrameIfDetached, 150);
+    });
+    frameKeeperObserver.observe(document.documentElement, { childList: true });
+  }
+
   function postState(force = false, preparedState = null) {
+    // Watchdog: a detached frame has no contentWindow, so without this check
+    // every later sync would silently no-op and the workspace never comes back.
+    if (frame && !frame.isConnected) {
+      remountFrameIfDetached();
+      return preparedState;
+    }
     if (!frame?.contentWindow) return preparedState;
     const state = preparedState || stateFromPage();
     if (!force && sameState(lastPostedState, state)) return state;
@@ -2668,6 +2715,13 @@
   }
 
   function injectStyle() {
+    // Build stamp so live pages reveal which extension build is running.
+    try {
+      document.documentElement.dataset.shikiBuild = chrome.runtime.getManifest().version_name
+        || chrome.runtime.getManifest().version;
+    } catch {
+      /* orphaned context */
+    }
     if (document.getElementById(STYLE_ID)) return;
 
     const style = document.createElement("style");
@@ -2713,6 +2767,21 @@
     injectStyle();
     voicePassthrough = false;
 
+    if (frame && !frame.isConnected) {
+      // The host page removed the frame (document-level hydration). Reattach
+      // the SAME node — it reloads index.html and the load listener re-posts
+      // the full state. Guard against a duplicate mounted by a newer content
+      // script generation after an extension reload.
+      if (!document.getElementById(FRAME_ID)) {
+        frame.hidden = false;
+        frame.style.removeProperty("display");
+        lastPostedState = null;
+        document.documentElement.appendChild(frame);
+      }
+      document.documentElement.classList.add("shiki-docs-skin-active");
+      return;
+    }
+
     if (frame) {
       frame.hidden = false;
       frame.style.removeProperty("display");
@@ -2729,6 +2798,7 @@
     frame.addEventListener("load", () => postState(true));
     document.documentElement.appendChild(frame);
     document.documentElement.classList.add("shiki-docs-skin-active");
+    watchFrameRemoval();
   }
 
   function hideFrame() {
@@ -3451,7 +3521,52 @@
     return true;
   }
 
-  function switchModel(label) {
+  // A clicked row can silently not take (transitional portal state — observed
+  // on Vibe) or be plan-gated into an upsell instead of switching (Grok and
+  // Perplexity free tiers). Poll the host's own state after the click:
+  // resolves true when confirmed applied, false when confirmed not applied;
+  // a readMatch of null (provider exposes nothing to compare) counts as
+  // applied so unverifiable hosts keep the old trust-the-click behavior.
+  function verifySwitchApplied(readMatch, delays = [900, 1900]) {
+    return new Promise((resolve) => {
+      let last = null;
+      const step = (index) => {
+        if (index >= delays.length) {
+          resolve(last !== false);
+          return;
+        }
+        window.setTimeout(() => {
+          last = readMatch();
+          if (last === true) {
+            resolve(true);
+            return;
+          }
+          step(index + 1);
+        }, index === 0 ? delays[0] : delays[index] - delays[index - 1]);
+      };
+      step(0);
+    });
+  }
+
+  // Strip the effort words Gemini fuses into its pill ("Flash Extended") so a
+  // combined label still verifies against the plain model row that was picked.
+  function modelLabelForVerification(value) {
+    return String(value || "").replace(/\s*\b(?:Extended|Thinking|Deep\s+Think)\b.*$/i, "").trim() || String(value || "");
+  }
+
+  function modelLabelsMatch(wanted, actual) {
+    const cleanActual = modelLabelForVerification(actual);
+    if (!cleanActual) return null;
+    if (ADAPTERS?.modelOptionScore) {
+      return ADAPTERS.modelOptionScore(wanted, cleanActual) > 0
+        || ADAPTERS.modelOptionScore(cleanActual, wanted) > 0;
+    }
+    const a = normOption(wanted);
+    const b = normOption(cleanActual);
+    return a.includes(b) || b.includes(a);
+  }
+
+  function switchModel(label, retryBudget = 1) {
     if (!label) {
       postState();
       return;
@@ -3512,12 +3627,31 @@
         window.setTimeout(attempt, 180);
         return;
       }
-      // 2) Click the target model as soon as it's visible.
+      // 2) Click the target model as soon as it's visible, then verify the
+      // host actually applied it before reporting success.
       if (clickMatchingOption(hostLabel)) {
         settleNativeControlInteraction(trigger);
-        notifySkin("selection-result", { control: "model", ok: true, label });
-        window.setTimeout(() => discoverCapabilities(true), 650);
-        window.setTimeout(postState, 400);
+        verifySwitchApplied(() => {
+          const now = extractModel()?.label || "";
+          if (!now) return null;
+          return modelLabelsMatch(hostLabel, now);
+        }).then((applied) => {
+          if (applied) {
+            notifySkin("selection-result", { control: "model", ok: true, label });
+            window.setTimeout(() => discoverCapabilities(true), 250);
+            window.setTimeout(postState, 150);
+            return;
+          }
+          if (retryBudget > 0) {
+            switchModel(label, retryBudget - 1);
+            return;
+          }
+          lastCapabilityScan = 0;
+          cacheStats.invalidations += 1;
+          notifySkin("selection-result", { control: "model", ok: false, reason: "option-not-found", label });
+          window.setTimeout(() => discoverCapabilities(true), 350);
+          window.setTimeout(postState, 300);
+        });
         return;
       }
       // 3) Target not visible yet — open the nested model submenu. Hover first;
@@ -3538,7 +3672,7 @@
     window.setTimeout(attempt, 180);
   }
 
-  function switchEffort(label, toggle) {
+  function switchEffort(label, toggle, retryBudget = 1) {
     if (!label) {
       postState();
       return;
@@ -3635,14 +3769,39 @@
         return;
       }
 
+      // Gemini's "Standard" is not a row — it means re-picking the plain model.
+      // The pill label fuses model+effort once Extended is active ("Flash
+      // Extended"), so strip effort words or no menu row would ever match.
       const optionLabel = location.hostname.includes("gemini") && normOption(label) === "standard"
-        ? extractModel()?.label || label
+        ? (extractModel()?.label || label).replace(/\s*\b(?:Extended|Thinking|Deep\s+Think)\b.*$/i, "").trim() || label
         : label;
       if (!desiredToggle && clickMatchingOption(optionLabel, "effort")) {
         settleNativeControlInteraction(trigger);
-        notifySkin("selection-result", { control: "effort", ok: true, label });
-        window.setTimeout(() => discoverCapabilities(true), 550);
-        window.setTimeout(postState, 300);
+        verifySwitchApplied(() => {
+          const now = extractEffort();
+          if (!now || !now.label) return null;
+          return normOption(now.label) === normOption(label)
+            // Gemini's Standard restore verifies as the effort chip vanishing
+            // (extractEffort turns null) or reading the plain model again, so
+            // only an explicit different effort counts as not-applied.
+            || (normOption(label) === "standard" ? null : false);
+        }).then((applied) => {
+          if (applied) {
+            notifySkin("selection-result", { control: "effort", ok: true, label });
+            window.setTimeout(() => discoverCapabilities(true), 250);
+            window.setTimeout(postState, 150);
+            return;
+          }
+          if (retryBudget > 0) {
+            switchEffort(label, toggle, retryBudget - 1);
+            return;
+          }
+          lastCapabilityScan = 0;
+          cacheStats.invalidations += 1;
+          notifySkin("selection-result", { control: "effort", ok: false, reason: "option-not-found", label });
+          window.setTimeout(() => discoverCapabilities(true), 350);
+          window.setTimeout(postState, 300);
+        });
         return;
       }
 
@@ -3860,6 +4019,13 @@
     if (enabled && isSupportedRoute()) {
       ensureFrame();
       startSync();
+      // Document-level hydration (ChatGPT, Claude) can sweep the early frame.
+      // The heartbeat only runs while the tab is visible, so background tabs
+      // would otherwise stay swept until focus: a few one-shot checks let the
+      // postState watchdog remount so the workspace is ready on switch-in.
+      [900, 2500, 6000].forEach((delay) => window.setTimeout(() => {
+        if (enabled) postState();
+      }, delay));
     }
   });
 

@@ -352,5 +352,8 @@
   },
   "menuNotConfirmed": {
     "message": "現在のメニューにありません"
+  },
+  "menuUnverified": {
+    "message": "未確認"
   }
 }

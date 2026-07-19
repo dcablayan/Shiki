@@ -272,19 +272,22 @@
         ? ADAPTERS.liveOptionStatus(capabilities, kind, label, activeLabel)
         : (capabilities?.[`${kind}Verified`] === true ? "confirmed" : "unverified");
       // A fresh positive scan is stronger than an earlier transient selection
-      // failure. Let provider hydration/menu recovery re-enable the row during
+      // failure. Let provider hydration/menu recovery clear the flag during
       // the same session instead of requiring an extension reload.
       if (status === "confirmed") {
         if (rejected) rejectedSelections.delete(failureKey);
         return label;
       }
+      // Missing scan evidence must never lock the picker: the host page is
+      // authoritative and every selection verifies live on click. Annotate the
+      // row instead of disabling it so an incomplete probe (hydration races,
+      // changed menu markup) degrades to "try it" rather than a dead menu.
       return {
         label,
-        disabled: true,
-        status: t("menuNotConfirmed"),
+        status: rejected ? t("menuNotConfirmed") : t("menuUnverified"),
         title: rejected
-          ? `${label} was not found in the current ${currentProvider} menu.`
-          : `${label} is known to Shiki but has not been confirmed in the current ${currentProvider} menu.`
+          ? `${label} was not found in the ${currentProvider} menu on the last attempt. Selecting it retries against the live page.`
+          : `${label} is known to Shiki but has not been confirmed in the current ${currentProvider} menu. Selecting it verifies against the live page.`
       };
     });
   }
@@ -2225,7 +2228,7 @@
         "right",
         [
           { title: t("menuModes"), items: menuOptionSpecs(modes, "modes", capabilitiesFor()?.activeMode || "") },
-          { title: t("menuReasoning"), items: menuOptionSpecs(reasoning, "efforts") },
+          { title: t("menuReasoning"), items: menuOptionSpecs(reasoning, "efforts", currentEffortLabel) },
           { title: t("menuFeatures"), items: menuOptionSpecs(toggles, "toggles") }
         ],
         (item) => (toggles.includes(item) ? toggleOn : normLabel(item) === normLabel(currentEffortLabel)),
@@ -2422,7 +2425,7 @@
       }
       showToast(message.reason === "selector-not-found"
         ? `The ${currentProvider} ${name} control is not available for this account.`
-        : `“${message.label || name}” isn't available in the current ${currentProvider} menu. It has been disabled.`);
+        : `Couldn't find “${message.label || name}” in the current ${currentProvider} menu. Pick it again to retry.`);
     } else if (message.type === "selection-result" && message.ok === true) {
       rejectedSelections.delete(selectionFailureKey(message.control, message.label || ""));
     } else if (message.type === "voice-result" && message.ok === false) {

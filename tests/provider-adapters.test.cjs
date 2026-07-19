@@ -274,7 +274,7 @@ test("infers capability class conservatively", () => {
 test("an unknown plan never disables a detected native selector", () => {
   const snapshot = adapters.sanitizeCapabilitySnapshot("Gemini", {
     schemaVersion: adapters.CAPABILITY_SCHEMA_VERSION,
-    extensionVersion: "1.7.0",
+    extensionVersion: "1.7.1",
     provider: "Gemini",
     scanned: true,
     nativeControl: true,
@@ -284,7 +284,7 @@ test("an unknown plan never disables a detected native selector", () => {
     efforts: [],
     toggles: [],
     plan: { label: "Not shown on page", confidence: "low", source: "capabilities" }
-  }, "1.7.0");
+  }, "1.7.1");
   assert.equal(snapshot.modelSelector, true, "native control keeps the selector enabled");
   assert.equal(adapters.availabilityFor(snapshot), "uncertain");
 });
@@ -513,7 +513,7 @@ test("current fallback catalogs reflect the signed-in audit", () => {
 test("capability cache is release-scoped and sanitized", () => {
   const snapshot = {
     schemaVersion: adapters.CAPABILITY_SCHEMA_VERSION,
-    extensionVersion: "1.7.0",
+    extensionVersion: "1.7.1",
     provider: "Claude",
     scanned: true,
     nativeControl: true,
@@ -531,10 +531,10 @@ test("capability cache is release-scoped and sanitized", () => {
     modelBadges: { "Opus 4.8": ["Max", "Bogus"] },
     voiceAvailable: true
   };
-  assert.equal(adapters.sanitizeCapabilitySnapshot("Claude", { ...snapshot, schemaVersion: 3 }, "1.7.0"), null);
+  assert.equal(adapters.sanitizeCapabilitySnapshot("Claude", { ...snapshot, schemaVersion: 3 }, "1.7.1"), null);
   assert.equal(adapters.sanitizeCapabilitySnapshot("Claude", snapshot, "1.5.0"), null);
-  assert.equal(adapters.sanitizeCapabilitySnapshot("Gemini", snapshot, "1.7.0"), null, "provider mismatch invalidates");
-  const accepted = adapters.sanitizeCapabilitySnapshot("Claude", snapshot, "1.7.0");
+  assert.equal(adapters.sanitizeCapabilitySnapshot("Gemini", snapshot, "1.7.1"), null, "provider mismatch invalidates");
+  const accepted = adapters.sanitizeCapabilitySnapshot("Claude", snapshot, "1.7.1");
   assert.deepEqual(Array.from(accepted.models), ["Opus 4.8", "Sonnet 5"]);
   assert.deepEqual(Array.from(accepted.efforts), ["High"]);
   assert.deepEqual(Array.from(accepted.toggles), ["Extended"]);

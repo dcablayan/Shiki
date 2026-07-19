@@ -531,7 +531,9 @@
     // ("Opus 4.8For complex tasks"), so version numbers end with a (?![0-9.])
     // lookahead instead of \b, and suffix words allow a following capital.
     if (provider === "ChatGPT") {
-      matches = joined.match(/\b(?:GPT[-\s]?[0-9]+(?:\.[0-9]+)*(?:\s+(?:Sol|Terra|Luna))?|o[0-9]+(?:[-\s][a-z0-9]+)?\b)/gi) || [];
+      // o-series suffixes are a fixed vocabulary; matching any following word
+      // swallowed row descriptions ("o3 intelligence…") into bogus model labels.
+      matches = joined.match(/\b(?:GPT[-\s]?[0-9]+(?:\.[0-9]+)*(?:\s+(?:Sol|Terra|Luna))?|o[0-9]+(?:[-\s](?:mini|high|pro|preview))?(?![0-9.])\b)/gi) || [];
       matches = matches.map((value) => /^gpt/i.test(value)
         ? `GPT-${value.replace(/^gpt[-\s]?/i, "").replace(/\b(sol|terra|luna)\b/i, (word) => word[0].toUpperCase() + word.slice(1).toLowerCase())}`
         : value.toLowerCase());

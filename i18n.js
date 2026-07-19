@@ -118,7 +118,9 @@
     switchSurface: "Switch product surface",
     menuModes: "Mode",
     menuReasoning: "Reasoning",
-    menuFeatures: "Features"
+    menuFeatures: "Features",
+    menuNotConfirmed: "Not in current menu",
+    menuUnverified: "Unverified"
   };
 
   function substitute(message, substitutions) {

@@ -31,7 +31,7 @@ Lapetus Software
 
 Candidate version:
 
-1.7.0
+1.7.1
 
 Homepage/support URL:
 
