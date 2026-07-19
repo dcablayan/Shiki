@@ -42,6 +42,13 @@
   // diagnostics section; in-memory only, never persisted).
   const cacheStats = { hits: 0, misses: 0, invalidations: 0, lastScanDurationMs: 0 };
 
+  // The content script now runs at document_end (not document_idle) so the
+  // workspace appears as soon as the DOM exists. Provider apps hydrate their
+  // controls afterwards, so early scans that find no trigger retry with
+  // backoff instead of caching a false "unavailable" for the whole TTL.
+  const PAGE_START = Date.now();
+  let earlyScanRetries = 0;
+
   const PROVIDERS = {
     "chatgpt.com": {
       name: "ChatGPT",
@@ -2046,6 +2053,16 @@
       const config = provider();
       const current = extractModel();
       const trigger = modelSelectors().map(safeQuery).find((el) => isElementVisible(el));
+
+      // Early after navigation the SPA may not have hydrated its picker yet.
+      // Don't cache a false "no native control" for the whole TTL — return an
+      // unscanned snapshot and retry with backoff while the page settles.
+      if (!trigger && earlyScanRetries < 6 && Date.now() - PAGE_START < 15000) {
+        earlyScanRetries += 1;
+        window.setTimeout(() => discoverCapabilities(true), 700 + earlyScanRetries * 300);
+        return detectedCapabilities || baseCapabilities();
+      }
+
       const accountTexts = capabilityHintTexts();
       const texts = [...accountTexts];
       const dynamicOptions = [];
@@ -2070,7 +2087,9 @@
       // releases saw "no options" on ChatGPT and disabled the selector.)
       const openTrigger = async () => {
         trigger.click();
-        if (await waitForSurface(500)) return true;
+        // Menus that honor click() mount fast; fall back to pointer events
+        // (ChatGPT's Radix pill) quickly instead of waiting out a long window.
+        if (await waitForSurface(260)) return true;
         hoverOpen(trigger);
         return waitForSurface(500);
       };
@@ -2081,26 +2100,33 @@
         await openTrigger();
         captureSurface();
         // Promotional/entitlement rows can arrive one render after the core
-        // options (Claude's temporary Fable row is a current example). Capture
-        // a second settled snapshot so Shiki mirrors every option the account
-        // actually received without filling the picker from a guessed catalog.
-        await waitForDom(360);
-        captureSurface();
+        // options (Claude's temporary Fable row is a current example). Poll
+        // until the surface stops growing instead of a fixed long delay.
+        let lastCount = capabilitySurfaceElements().length;
+        for (let settle = 0; settle < 2; settle += 1) {
+          await waitForDom(150);
+          const count = capabilitySurfaceElements().length;
+          captureSurface();
+          if (count === lastCount) break;
+          lastCount = count;
+        }
 
         // Explore the model and effort submenus independently. Opening one portal
         // often detaches or hides the root menu, so close/reopen between passes
         // instead of keeping stale row references. No leaf is selected.
+        const submenuRowFor = (kind) => capabilitySurfaceElements().find((el) => {
+          const text = cleanText(el.textContent || el.getAttribute("aria-label") || "");
+          if (kind === "models") {
+            return el.getAttribute("aria-haspopup") === "menu"
+              && /gpt[-\s]?\d|fable|opus|sonnet|haiku|gemini|grok|deepseek|sonar|qwen|kimi|muse\s+spark|vibe|chat styles?|pipsqueak|dynamic|\bo\d\b|more models|legacy models|other models|older models|expand more|bots?/i.test(text);
+          }
+          return /^(?:effort|thinking\s+(?:level|effort)|reasoning)\b/i.test(text);
+        });
+
         const exploreSubmenu = async (kind) => {
           await closeCapabilitySurface(trigger);
           await openTrigger();
-          const row = capabilitySurfaceElements().find((el) => {
-            const text = cleanText(el.textContent || el.getAttribute("aria-label") || "");
-            if (kind === "models") {
-              return el.getAttribute("aria-haspopup") === "menu"
-                && /gpt[-\s]?\d|fable|opus|sonnet|haiku|gemini|grok|deepseek|sonar|qwen|kimi|muse\s+spark|vibe|chat styles?|pipsqueak|dynamic|\bo\d\b|more models|legacy models|other models|older models|bots?/i.test(text);
-            }
-            return /^(?:effort|thinking level|reasoning)\b/i.test(text);
-          });
+          const row = submenuRowFor(kind);
           if (!row) return;
           const before = surfaceTexts().length;
           hoverOpen(row);
@@ -2112,8 +2138,13 @@
           captureSurface();
         };
 
-        await exploreSubmenu("models");
-        await exploreSubmenu("effort");
+        // Peek at the still-open menu first: providers with flat menus (Gemini,
+        // Grok, Perplexity, DeepSeek…) have no submenu rows, so both close/
+        // reopen passes — the slowest part of the scan — are skipped entirely.
+        const wantModelsPass = !!submenuRowFor("models");
+        const wantEffortPass = !!submenuRowFor("effort");
+        if (wantModelsPass) await exploreSubmenu("models");
+        if (wantEffortPass) await exploreSubmenu("effort");
 
         await closeCapabilitySurface(trigger);
       }
@@ -3337,7 +3368,7 @@
 
     if (message.type === "ready") {
       beginConversationLoad();
-      window.setTimeout(() => discoverCapabilities(false), 500);
+      window.setTimeout(() => discoverCapabilities(false), 200);
     }
     if (message.type === "switch-conversation") switchConversation(message.conversationId);
     if (message.type === "load-older-history") loadOlderBatch();
@@ -3439,32 +3470,41 @@
     imageControl = result[IMAGE_CONTROL_KEY] === "insert" || result[IMAGE_CONTROL_KEY] === "toolbar"
       ? "insert"
       : "composer";
-    // Stale-while-revalidate: render immediately from the session-scoped cache,
-    // then verify against the live page shortly after. Snapshots from another
-    // schema, release, or app area are used for first paint but re-scanned.
-    capabilityStorage.get({ [CAPABILITIES_KEY]: {} }, (cached) => {
-      const providerName = provider().name;
-      const saved = cached[CAPABILITIES_KEY] && cached[CAPABILITIES_KEY][providerName];
-      const sanitized = ADAPTERS?.sanitizeCapabilitySnapshot
-        ? ADAPTERS.sanitizeCapabilitySnapshot(providerName, saved, EXTENSION_VERSION)
-        : null;
-      if (sanitized) {
-        detectedCapabilities = sanitized;
-        lastCapabilityScan = sanitized.routeFamily === routeFamily()
-          ? Number(sanitized.updatedAt) || 0
-          : 0; // different app area — usable for paint, but revalidate now
-        if (!lastCapabilityScan) cacheStats.invalidations += 1;
-      } else if (saved) {
-        const all = { ...(cached[CAPABILITIES_KEY] || {}) };
-        delete all[providerName];
-        capabilityStorage.set({ [CAPABILITIES_KEY]: all });
-      }
-      if (enabled && isSupportedRoute()) {
-        ensureFrame();
-        startSync();
-        window.setTimeout(() => discoverCapabilities(false), 900);
-      }
-    });
+    // Mount the workspace immediately after the single prefs read — the
+    // capability cache is loaded in parallel below and only affects labels,
+    // never whether the frame appears.
+    if (enabled && isSupportedRoute()) {
+      ensureFrame();
+      startSync();
+    }
+  });
+
+  // Stale-while-revalidate: render immediately from the session-scoped cache,
+  // then verify against the live page shortly after. Snapshots from another
+  // schema, release, or app area are used for first paint but re-scanned.
+  capabilityStorage.get({ [CAPABILITIES_KEY]: {} }, (cached) => {
+    const providerName = provider().name;
+    const saved = cached[CAPABILITIES_KEY] && cached[CAPABILITIES_KEY][providerName];
+    const sanitized = ADAPTERS?.sanitizeCapabilitySnapshot
+      ? ADAPTERS.sanitizeCapabilitySnapshot(providerName, saved, EXTENSION_VERSION)
+      : null;
+    if (sanitized) {
+      detectedCapabilities = sanitized;
+      lastCapabilityScan = sanitized.routeFamily === routeFamily()
+        ? Number(sanitized.updatedAt) || 0
+        : 0; // different app area — usable for paint, but revalidate now
+      if (!lastCapabilityScan) cacheStats.invalidations += 1;
+      postState();
+    } else if (saved) {
+      const all = { ...(cached[CAPABILITIES_KEY] || {}) };
+      delete all[providerName];
+      capabilityStorage.set({ [CAPABILITIES_KEY]: all });
+    }
+    if (isSupportedRoute()) {
+      window.setTimeout(() => {
+        if (enabled) discoverCapabilities(false);
+      }, 350);
+    }
   });
 
   // Reconcile enabled-state and profile picture across tabs and popup changes.
