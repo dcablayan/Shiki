@@ -253,5 +253,89 @@
   },
   "voiceUnavailable": {
     "message": "O modo de voz não está disponível nesta conta."
+  },
+  "popupBrand": {
+    "message": "Shiki"
+  },
+  "popupNoProvider": {
+    "message": "Nenhuma aba de IA"
+  },
+  "popupDetection": {
+    "message": "Detecção"
+  },
+  "popupProvider": {
+    "message": "Provedor"
+  },
+  "popupPlan": {
+    "message": "Plano"
+  },
+  "popupModel": {
+    "message": "Modelo"
+  },
+  "popupMode": {
+    "message": "Modo"
+  },
+  "popupControls": {
+    "message": "Controles nativos"
+  },
+  "popupControlsFound": {
+    "message": "Encontrados"
+  },
+  "popupControlsUncertain": {
+    "message": "Encontrados — opções não verificadas"
+  },
+  "popupControlsNotFound": {
+    "message": "Não exibidos nesta página"
+  },
+  "popupControlsUnknown": {
+    "message": "Ainda não verificado"
+  },
+  "popupFreshLive": {
+    "message": "Ao vivo"
+  },
+  "popupFreshStale": {
+    "message": "Desatualizado — será verificado novamente"
+  },
+  "popupFreshDetecting": {
+    "message": "Detectando…"
+  },
+  "popupFreshUnsupported": {
+    "message": "Não compatível aqui"
+  },
+  "popupRescan": {
+    "message": "Verificar novamente"
+  },
+  "popupScanning": {
+    "message": "Verificando a página…"
+  },
+  "popupScanDone": {
+    "message": "Detecção atualizada."
+  },
+  "popupScanFailed": {
+    "message": "Não foi possível acessar esta página. Abra um chat de IA compatível e tente novamente."
+  },
+  "popupNoTab": {
+    "message": "Abra uma página de IA compatível para ver a detecção."
+  },
+  "popupUnsupportedRoute": {
+    "message": "O Shiki fica desativado em páginas de login, consentimento e outras que não são de chat."
+  },
+  "popupPlanUnknownExplain": {
+    "message": "Este provedor não mostra detalhes do plano na página. Os controles continuam ativos; a disponibilidade pode ser incerta."
+  },
+  "popupPlanInferredExplain": {
+    "message": "“$1” é inferido dos controles visíveis, não exibido pelo provedor."
+  },
+  "popupAppearance": {
+    "message": "Aparência e composição"
+  },
+  "popupDiagnostics": {
+    "message": "Suporte a provedores e diagnóstico"
+  },
+  "popupCacheNote": {
+    "message": "Cache: $1 acertos · $2 falhas · $3 invalidações"
+  },
+  "popupCacheAge": {
+    "message": "verificado há $1 s"
   }
 }

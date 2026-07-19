@@ -253,5 +253,89 @@
   },
   "voiceUnavailable": {
     "message": "El modo de voz no está disponible en esta cuenta."
+  },
+  "popupBrand": {
+    "message": "Shiki"
+  },
+  "popupNoProvider": {
+    "message": "Sin pestaña de IA"
+  },
+  "popupDetection": {
+    "message": "Detección"
+  },
+  "popupProvider": {
+    "message": "Proveedor"
+  },
+  "popupPlan": {
+    "message": "Plan"
+  },
+  "popupModel": {
+    "message": "Modelo"
+  },
+  "popupMode": {
+    "message": "Modo"
+  },
+  "popupControls": {
+    "message": "Controles nativos"
+  },
+  "popupControlsFound": {
+    "message": "Encontrados"
+  },
+  "popupControlsUncertain": {
+    "message": "Encontrados — opciones sin verificar"
+  },
+  "popupControlsNotFound": {
+    "message": "No mostrados en esta página"
+  },
+  "popupControlsUnknown": {
+    "message": "Aún sin comprobar"
+  },
+  "popupFreshLive": {
+    "message": "En vivo"
+  },
+  "popupFreshStale": {
+    "message": "Obsoleto — se volverá a escanear"
+  },
+  "popupFreshDetecting": {
+    "message": "Detectando…"
+  },
+  "popupFreshUnsupported": {
+    "message": "No compatible aquí"
+  },
+  "popupRescan": {
+    "message": "Reescanear"
+  },
+  "popupScanning": {
+    "message": "Escaneando la página…"
+  },
+  "popupScanDone": {
+    "message": "Detección actualizada."
+  },
+  "popupScanFailed": {
+    "message": "No se pudo acceder a esta página. Abre un chat de IA compatible e inténtalo de nuevo."
+  },
+  "popupNoTab": {
+    "message": "Abre una página de IA compatible para ver la detección."
+  },
+  "popupUnsupportedRoute": {
+    "message": "Shiki permanece desactivado en páginas de inicio de sesión, consentimiento y otras que no son de chat."
+  },
+  "popupPlanUnknownExplain": {
+    "message": "Este proveedor no muestra detalles del plan en la página. Los controles siguen activos; la disponibilidad puede ser incierta."
+  },
+  "popupPlanInferredExplain": {
+    "message": "«$1» se infiere de los controles visibles; el proveedor no lo muestra."
+  },
+  "popupAppearance": {
+    "message": "Apariencia y redacción"
+  },
+  "popupDiagnostics": {
+    "message": "Compatibilidad y diagnóstico"
+  },
+  "popupCacheNote": {
+    "message": "Caché: $1 aciertos · $2 fallos · $3 invalidaciones"
+  },
+  "popupCacheAge": {
+    "message": "escaneado hace $1 s"
   }
 }

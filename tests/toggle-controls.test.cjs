@@ -24,7 +24,7 @@ test("all Docs-style toggle entry points use the shared stored preference", () =
 
 test("the suggested shortcut avoids Chrome's bookmark-all-tabs binding", () => {
   const manifest = JSON.parse(read("manifest.json"));
-  assert.equal(manifest.version, "1.5.0");
+  assert.equal(manifest.version, "1.6.0");
   assert.equal(manifest.commands["toggle-skin"].suggested_key.default, "Alt+Shift+D");
   assert.equal(manifest.commands["toggle-skin"].suggested_key.mac, "Alt+Shift+D");
 });

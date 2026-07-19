@@ -253,5 +253,89 @@
   },
   "voiceUnavailable": {
     "message": "이 계정에서는 음성 모드를 사용할 수 없습니다."
+  },
+  "popupBrand": {
+    "message": "Shiki"
+  },
+  "popupNoProvider": {
+    "message": "AI 탭 없음"
+  },
+  "popupDetection": {
+    "message": "감지"
+  },
+  "popupProvider": {
+    "message": "제공업체"
+  },
+  "popupPlan": {
+    "message": "요금제"
+  },
+  "popupModel": {
+    "message": "모델"
+  },
+  "popupMode": {
+    "message": "모드"
+  },
+  "popupControls": {
+    "message": "기본 컨트롤"
+  },
+  "popupControlsFound": {
+    "message": "발견됨"
+  },
+  "popupControlsUncertain": {
+    "message": "발견됨 — 옵션 미확인"
+  },
+  "popupControlsNotFound": {
+    "message": "이 페이지에 표시되지 않음"
+  },
+  "popupControlsUnknown": {
+    "message": "아직 확인되지 않음"
+  },
+  "popupFreshLive": {
+    "message": "실시간"
+  },
+  "popupFreshStale": {
+    "message": "오래됨 — 다시 검색 예정"
+  },
+  "popupFreshDetecting": {
+    "message": "감지 중…"
+  },
+  "popupFreshUnsupported": {
+    "message": "여기서는 지원되지 않음"
+  },
+  "popupRescan": {
+    "message": "다시 검색"
+  },
+  "popupScanning": {
+    "message": "페이지 검색 중…"
+  },
+  "popupScanDone": {
+    "message": "감지가 업데이트되었습니다."
+  },
+  "popupScanFailed": {
+    "message": "이 페이지에 접근할 수 없습니다. 지원되는 AI 채팅을 열고 다시 시도하세요."
+  },
+  "popupNoTab": {
+    "message": "감지를 보려면 지원되는 AI 페이지를 여세요."
+  },
+  "popupUnsupportedRoute": {
+    "message": "로그인, 동의 및 기타 채팅이 아닌 페이지에서는 Shiki가 꺼진 상태로 유지됩니다."
+  },
+  "popupPlanUnknownExplain": {
+    "message": "이 제공업체는 페이지에 요금제 정보를 표시하지 않습니다. 컨트롤은 계속 사용 가능하며 가용성은 불확실할 수 있습니다."
+  },
+  "popupPlanInferredExplain": {
+    "message": "“$1”은(는) 표시된 컨트롤에서 추론한 것으로, 제공업체가 표시한 것이 아닙니다."
+  },
+  "popupAppearance": {
+    "message": "모양 및 작성"
+  },
+  "popupDiagnostics": {
+    "message": "제공업체 지원 및 진단"
+  },
+  "popupCacheNote": {
+    "message": "캐시: 적중 $1 · 실패 $2 · 무효화 $3"
+  },
+  "popupCacheAge": {
+    "message": "$1초 전 검색됨"
   }
 }

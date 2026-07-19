@@ -253,5 +253,89 @@
   },
   "voiceUnavailable": {
     "message": "此账号无法使用语音模式。"
+  },
+  "popupBrand": {
+    "message": "Shiki"
+  },
+  "popupNoProvider": {
+    "message": "无 AI 标签页"
+  },
+  "popupDetection": {
+    "message": "检测"
+  },
+  "popupProvider": {
+    "message": "提供方"
+  },
+  "popupPlan": {
+    "message": "套餐"
+  },
+  "popupModel": {
+    "message": "模型"
+  },
+  "popupMode": {
+    "message": "模式"
+  },
+  "popupControls": {
+    "message": "原生控件"
+  },
+  "popupControlsFound": {
+    "message": "已找到"
+  },
+  "popupControlsUncertain": {
+    "message": "已找到 — 选项未验证"
+  },
+  "popupControlsNotFound": {
+    "message": "此页面未显示"
+  },
+  "popupControlsUnknown": {
+    "message": "尚未检查"
+  },
+  "popupFreshLive": {
+    "message": "实时"
+  },
+  "popupFreshStale": {
+    "message": "已过期 — 将重新扫描"
+  },
+  "popupFreshDetecting": {
+    "message": "检测中…"
+  },
+  "popupFreshUnsupported": {
+    "message": "此处不支持"
+  },
+  "popupRescan": {
+    "message": "重新扫描"
+  },
+  "popupScanning": {
+    "message": "正在扫描页面…"
+  },
+  "popupScanDone": {
+    "message": "检测已更新。"
+  },
+  "popupScanFailed": {
+    "message": "无法访问此页面。请打开受支持的 AI 聊天页面后重试。"
+  },
+  "popupNoTab": {
+    "message": "打开受支持的 AI 页面以查看检测结果。"
+  },
+  "popupUnsupportedRoute": {
+    "message": "在登录、同意及其他非聊天页面上,Shiki 保持关闭。"
+  },
+  "popupPlanUnknownExplain": {
+    "message": "该提供方未在页面上显示套餐信息。控件保持可用;可用性可能不确定。"
+  },
+  "popupPlanInferredExplain": {
+    "message": "“$1”是根据可见控件推断的,并非提供方显示的信息。"
+  },
+  "popupAppearance": {
+    "message": "外观与输入"
+  },
+  "popupDiagnostics": {
+    "message": "提供方支持与诊断"
+  },
+  "popupCacheNote": {
+    "message": "缓存:命中 $1 · 未命中 $2 · 失效 $3"
+  },
+  "popupCacheAge": {
+    "message": "$1 秒前扫描"
   }
 }

@@ -253,5 +253,89 @@
   },
   "voiceUnavailable": {
     "message": "此帳戶無法使用語音模式。"
+  },
+  "popupBrand": {
+    "message": "Shiki"
+  },
+  "popupNoProvider": {
+    "message": "沒有 AI 分頁"
+  },
+  "popupDetection": {
+    "message": "偵測"
+  },
+  "popupProvider": {
+    "message": "供應商"
+  },
+  "popupPlan": {
+    "message": "方案"
+  },
+  "popupModel": {
+    "message": "模型"
+  },
+  "popupMode": {
+    "message": "模式"
+  },
+  "popupControls": {
+    "message": "原生控制項"
+  },
+  "popupControlsFound": {
+    "message": "已找到"
+  },
+  "popupControlsUncertain": {
+    "message": "已找到 — 選項未驗證"
+  },
+  "popupControlsNotFound": {
+    "message": "此頁面未顯示"
+  },
+  "popupControlsUnknown": {
+    "message": "尚未檢查"
+  },
+  "popupFreshLive": {
+    "message": "即時"
+  },
+  "popupFreshStale": {
+    "message": "已過期 — 將重新掃描"
+  },
+  "popupFreshDetecting": {
+    "message": "偵測中…"
+  },
+  "popupFreshUnsupported": {
+    "message": "此處不支援"
+  },
+  "popupRescan": {
+    "message": "重新掃描"
+  },
+  "popupScanning": {
+    "message": "正在掃描頁面…"
+  },
+  "popupScanDone": {
+    "message": "偵測已更新。"
+  },
+  "popupScanFailed": {
+    "message": "無法連線到此頁面。請開啟支援的 AI 聊天頁面後再試一次。"
+  },
+  "popupNoTab": {
+    "message": "開啟支援的 AI 頁面以查看偵測結果。"
+  },
+  "popupUnsupportedRoute": {
+    "message": "在登入、同意及其他非聊天頁面上,Shiki 保持關閉。"
+  },
+  "popupPlanUnknownExplain": {
+    "message": "此供應商未在頁面上顯示方案資訊。控制項保持可用;可用性可能不確定。"
+  },
+  "popupPlanInferredExplain": {
+    "message": "「$1」是根據可見控制項推斷的,並非供應商顯示的資訊。"
+  },
+  "popupAppearance": {
+    "message": "外觀與輸入"
+  },
+  "popupDiagnostics": {
+    "message": "供應商支援與診斷"
+  },
+  "popupCacheNote": {
+    "message": "快取:命中 $1 · 未命中 $2 · 失效 $3"
+  },
+  "popupCacheAge": {
+    "message": "$1 秒前掃描"
   }
 }

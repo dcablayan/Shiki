@@ -50,6 +50,11 @@
   // Pre-1.3 versions stored a single ChatGPT-Pro boolean; honoured once as a
   // migration default (true → ChatGPT: "Pro") until TIERS_KEY is written.
   const LEGACY_CHATGPT_PRO_KEY = "shikiChatgptPro";
+  // Capability snapshots are session-scoped performance hints (see content.js);
+  // preferences stay in storage.local.
+  const capabilityStorage = (typeof chrome !== "undefined" && chrome.storage)
+    ? (chrome.storage.session || chrome.storage.local)
+    : null;
 
   // Photos staged in the composer; sent with (and cleared on) the next message.
   // Each entry: { id, name, type, dataUrl }.
@@ -113,7 +118,7 @@
   // reconciled (diffed) instead of wiping and rebuilding the whole document.
   let renderedMessages = [];
   // Default to ChatGPT so the model/effort menus match the static HTML default
-  // (GPT-5.5) before the first host sync arrives.
+  // (GPT-5.6 Sol) before the first host sync arrives.
   let currentProvider = "ChatGPT";
   let openMenuEl = null;
   let toastTimer = 0;
@@ -141,6 +146,10 @@
   let detectedCapabilities = {};
   let hasExplicitTiers = false;
   let lastModelLabel = "";
+  // Timestamp of the toggle-state snapshot last applied, so a fresh host scan
+  // (e.g. native Extended flipped on the page) wins exactly once instead of
+  // overriding the user's in-skin choice on every sync.
+  let lastAppliedToggleStateAt = 0;
 
   function normLabel(value) {
     return String(value || "").toLowerCase().replace(/\s+/g, "");
@@ -212,7 +221,19 @@
   function modelLabelsForMenu(prov = currentProvider) {
     const capabilities = capabilitiesFor(prov);
     if (usingDetectedCapabilities(prov)) {
-      if (!capabilities.modelSelector) return [currentModelLabel()].filter(Boolean);
+      // No native control at all → only the model the host reports as active.
+      if (!capabilities.nativeControl && !capabilities.modelSelector) {
+        return [currentModelLabel()].filter(Boolean);
+      }
+      // Native control present but the option list couldn't be verified →
+      // offer the static catalog (availability "uncertain") rather than
+      // disabling the picker or showing an empty menu.
+      if (!capabilities.optionsVerified || !(capabilities.models || []).length) {
+        const fallback = modelsForTier(prov, currentTier(prov)).map((model) => model.label);
+        const labels = ADAPTERS?.unique?.([currentModelLabel(), ...fallback])
+          || [currentModelLabel(), ...fallback];
+        return labels.filter(Boolean);
+      }
       const labels = ADAPTERS?.unique?.([currentModelLabel(), ...(capabilities.models || [])])
         || [currentModelLabel(), ...(capabilities.models || [])];
       return labels.filter(Boolean);
@@ -289,19 +310,49 @@
     return entry?.toggle ? [entry.toggle] : [];
   }
 
-  // Menu items for a model's reasoning control: its levels plus the toggle (if any).
+  // Operating modes (Grok Fast/Auto/Expert/Heavy, DeepSeek Instant/Expert/
+  // Vision, Vibe Fast/Think/Research…). Modes are a separate concept from
+  // reasoning levels but share the same secondary selector UI.
+  function modesForMenu() {
+    const capabilities = capabilitiesFor();
+    if (usingDetectedCapabilities() && capabilities && (capabilities.modes || []).length) {
+      return capabilities.modes.slice();
+    }
+    const config = PROVIDER_CONFIG[currentProvider] || {};
+    return (config.modes || [])
+      .filter((mode) => tierAllows(currentProvider, currentTier(), typeof mode === "object" && mode ? mode.minTier : ""))
+      .map((mode) => (typeof mode === "string" ? mode : String((mode && mode.label) || "")))
+      .filter(Boolean);
+  }
+
+  // Selectable levels for the secondary control: modes first, then reasoning.
+  function selectableLevelsFor(entry) {
+    const seen = new Set();
+    return [...modesForMenu(), ...effortsFor(entry)].filter((label) => {
+      const key = normLabel(label);
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
+  // Menu items for the secondary control: modes + reasoning levels + toggles.
   function effortItemsFor(entry) {
     if (!entry) return [];
-    const items = effortsFor(entry);
+    const items = selectableLevelsFor(entry);
     items.push(...togglesFor(entry));
     return items;
   }
 
   function defaultEffortFor(entry) {
-    const efforts = effortsFor(entry);
-    if (!efforts.length) return "";
-    if (entry.default && efforts.includes(entry.default)) return entry.default;
-    return efforts.includes("High") ? "High" : efforts[0];
+    const levels = selectableLevelsFor(entry);
+    if (!levels.length) return "";
+    const capabilities = capabilitiesFor();
+    if (capabilities?.activeMode && levels.includes(capabilities.activeMode)) return capabilities.activeMode;
+    if (entry.default && levels.includes(entry.default)) return entry.default;
+    const config = PROVIDER_CONFIG[currentProvider] || {};
+    if (config.defaultMode && levels.includes(config.defaultMode)) return config.defaultMode;
+    return levels.includes("High") ? "High" : levels[0];
   }
 
   // The model's default on/off state for its `toggle` modifier (e.g. some models
@@ -316,7 +367,7 @@
     if (!effortButton) return;
     const entry = currentModelEntry();
     const items = effortItemsFor(entry);
-    const efforts = effortsFor(entry);
+    const efforts = selectableLevelsFor(entry);
     const hasEfforts = efforts.length > 0;
     const toggles = togglesFor(entry);
     const toggleName = toggles[0] || "";
@@ -371,14 +422,20 @@
     modelButton.dataset.selectorKind = selectorKind;
 
     if (flag) flag.hidden = !outsideTier;
+    const availability = ADAPTERS?.availabilityFor ? ADAPTERS.availabilityFor(capabilities) : "unknown";
     if (outsideTier) {
       const note = `${label} isn't included in the ${currentTier()} ${currentProvider} plan selected in the Shiki popup.`;
       modelButton.title = note;
       modelButton.setAttribute("aria-label", `Select ${selectorLabel}. ${note}`);
     } else if (!pickerAvailable) {
-      const plan = capabilities?.plan?.label || "this account";
-      modelButton.title = `The ${currentProvider} ${selectorLabel} selector is not available for ${plan}.`;
-      modelButton.setAttribute("aria-label", `${selectorTitle} selector unavailable for ${plan}.`);
+      // Only a completed scan that found no native control reaches this state;
+      // an unknown plan alone never disables the selector.
+      modelButton.title = `${currentProvider} does not show a ${selectorLabel} control on this page.`;
+      modelButton.setAttribute("aria-label", `${selectorTitle} selector not shown by ${currentProvider} on this page.`);
+    } else if (availability === "uncertain") {
+      const note = `Native ${selectorLabel} control found; its options haven't been verified yet, so this menu may differ from the page.`;
+      modelButton.title = note;
+      modelButton.setAttribute("aria-label", `Select ${selectorLabel}. ${note}`);
     } else {
       const plan = capabilities?.plan?.label;
       modelButton.title = currentPlanMode() === "Auto" && plan ? `Detected plan: ${plan}` : "";
@@ -440,9 +497,11 @@
     };
     try {
       if (typeof chrome !== "undefined" && chrome.storage?.local) {
-        chrome.storage.local.get({ [TIERS_KEY]: null, [LEGACY_CHATGPT_PRO_KEY]: false, [PLAN_MODE_KEY]: {}, [CAPABILITIES_KEY]: {} }, (result) => {
+        chrome.storage.local.get({ [TIERS_KEY]: null, [LEGACY_CHATGPT_PRO_KEY]: false, [PLAN_MODE_KEY]: {} }, (result) => {
           applyStored(result[TIERS_KEY], result[LEGACY_CHATGPT_PRO_KEY] === true);
           applyPlanModes(result[PLAN_MODE_KEY]);
+        });
+        capabilityStorage?.get({ [CAPABILITIES_KEY]: {} }, (result) => {
           applyDetectedCapabilities(result[CAPABILITIES_KEY]);
         });
         return;
@@ -1044,7 +1103,7 @@
     }
 
     if (state.model) {
-      const label = state.model.label || state.model.id || currentModelLabel() || "GPT-5.5";
+      const label = state.model.label || state.model.id || currentModelLabel() || "GPT-5.6 Sol";
       updateSelector(modelButton, label, "modelId", state.model.id || normLabel(label).replace(/[^a-z0-9.]+/g, "-"));
     }
 
@@ -1062,6 +1121,16 @@
       const incoming = String(state.effort.label);
       const available = effortItemsFor(currentModelEntry()).find((item) => normLabel(item) === normLabel(incoming));
       if (available && !togglesFor(currentModelEntry()).includes(available)) currentEffortLabel = available;
+    }
+    // The host page is authoritative for feature-toggle state (e.g. Claude's
+    // Extended reasoning switch): apply each fresh scan's reading once.
+    const snapshot = capabilitiesFor();
+    if (snapshot && snapshot.toggleStates && Number(snapshot.updatedAt) > lastAppliedToggleStateAt) {
+      const toggleName = togglesFor(currentModelEntry())[0];
+      if (toggleName && typeof snapshot.toggleStates[toggleName] === "boolean") {
+        toggleOn = snapshot.toggleStates[toggleName];
+        lastAppliedToggleStateAt = Number(snapshot.updatedAt);
+      }
     }
     syncEffortControl();
     syncModelAvailability();
@@ -2221,7 +2290,12 @@
   try {
     if (typeof chrome !== "undefined" && chrome.storage?.onChanged) {
       chrome.storage.onChanged.addListener((changes, area) => {
-        if (area !== "local") return;
+        // Preferences live in "local"; capability snapshots in "session".
+        if (area !== "local" && area !== "session") return;
+        if (area === "session") {
+          if (changes[CAPABILITIES_KEY]) applyDetectedCapabilities(changes[CAPABILITIES_KEY].newValue);
+          return;
+        }
         if (changes[IMAGE_CONTROL_KEY]) {
           const mode = normalizeImageControl(changes[IMAGE_CONTROL_KEY].newValue);
           applyImageControl(mode);

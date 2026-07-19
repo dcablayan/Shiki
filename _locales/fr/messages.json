@@ -253,5 +253,89 @@
   },
   "voiceUnavailable": {
     "message": "Le mode vocal n’est pas disponible pour ce compte."
+  },
+  "popupBrand": {
+    "message": "Shiki"
+  },
+  "popupNoProvider": {
+    "message": "Aucun onglet IA"
+  },
+  "popupDetection": {
+    "message": "Détection"
+  },
+  "popupProvider": {
+    "message": "Fournisseur"
+  },
+  "popupPlan": {
+    "message": "Forfait"
+  },
+  "popupModel": {
+    "message": "Modèle"
+  },
+  "popupMode": {
+    "message": "Mode"
+  },
+  "popupControls": {
+    "message": "Contrôles natifs"
+  },
+  "popupControlsFound": {
+    "message": "Trouvés"
+  },
+  "popupControlsUncertain": {
+    "message": "Trouvés — options non vérifiées"
+  },
+  "popupControlsNotFound": {
+    "message": "Non affichés sur cette page"
+  },
+  "popupControlsUnknown": {
+    "message": "Pas encore vérifié"
+  },
+  "popupFreshLive": {
+    "message": "En direct"
+  },
+  "popupFreshStale": {
+    "message": "Périmé — nouvelle analyse prévue"
+  },
+  "popupFreshDetecting": {
+    "message": "Détection…"
+  },
+  "popupFreshUnsupported": {
+    "message": "Non pris en charge ici"
+  },
+  "popupRescan": {
+    "message": "Réanalyser"
+  },
+  "popupScanning": {
+    "message": "Analyse de la page…"
+  },
+  "popupScanDone": {
+    "message": "Détection mise à jour."
+  },
+  "popupScanFailed": {
+    "message": "Impossible d'accéder à cette page. Ouvrez un chat IA pris en charge et réessayez."
+  },
+  "popupNoTab": {
+    "message": "Ouvrez une page IA prise en charge pour voir la détection."
+  },
+  "popupUnsupportedRoute": {
+    "message": "Shiki reste désactivé sur les pages de connexion, de consentement et autres pages hors chat."
+  },
+  "popupPlanUnknownExplain": {
+    "message": "Ce fournisseur n'affiche pas les détails du forfait sur la page. Les contrôles restent actifs ; la disponibilité peut être incertaine."
+  },
+  "popupPlanInferredExplain": {
+    "message": "« $1 » est déduit des contrôles visibles, non affiché par le fournisseur."
+  },
+  "popupAppearance": {
+    "message": "Apparence et rédaction"
+  },
+  "popupDiagnostics": {
+    "message": "Prise en charge et diagnostics"
+  },
+  "popupCacheNote": {
+    "message": "Cache : $1 succès · $2 échecs · $3 invalidations"
+  },
+  "popupCacheAge": {
+    "message": "analysé il y a $1 s"
   }
 }

@@ -1,8 +1,8 @@
 # Shiki - Docs Style for AI Chat
 
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-v1.3.0-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/shiki-docs-style-for-ai/mkppiidnbghccgkfcahljijmimboolme)
-[![Direct download](https://img.shields.io/badge/Direct%20download-v1.5.0-111827)](https://github.com/dcablayan/Shiki/releases/download/v1.5.0/shiki-chrome-webstore-v1.5.0.zip)
-![GitHub release](https://img.shields.io/badge/GitHub%20release-v1.5.0-C6A554)
+[![Direct download](https://img.shields.io/badge/Direct%20download-v1.6.0-111827)](https://github.com/dcablayan/Shiki/releases/download/v1.6.0/shiki-chrome-webstore-v1.6.0.zip)
+![GitHub release](https://img.shields.io/badge/GitHub%20release-v1.6.0-C6A554)
 ![Safari coming soon](https://img.shields.io/badge/Safari-coming%20soon-64748B)
 ![No telemetry](https://img.shields.io/badge/no%20telemetry-local%20only-16A34A)
 
@@ -19,7 +19,7 @@ or telemetry.
 
 ## Download
 
-- [Direct download: Shiki v1.5.0 ZIP](https://github.com/dcablayan/Shiki/releases/download/v1.5.0/shiki-chrome-webstore-v1.5.0.zip)
+- [Direct download: Shiki v1.6.0 ZIP](https://github.com/dcablayan/Shiki/releases/download/v1.6.0/shiki-chrome-webstore-v1.6.0.zip)
 - [Chrome Web Store download](https://chromewebstore.google.com/detail/shiki-docs-style-for-ai/mkppiidnbghccgkfcahljijmimboolme)
 
 After installing, open any supported AI chat page. Shiki should appear
@@ -29,20 +29,28 @@ automatically. Safari support is coming soon.
 new developer account that has not built trusted developer status yet. That
 warning is expected while the publisher account is new.**
 
-## What's New In 1.5.0
+## What's New In 1.6.0
 
-- **Use one familiar workspace across 14 AI chats.** Keep the same document-style
-  layout as you move between providers instead of relearning every interface.
-- **Choose models and reasoning modes with confidence.** Shiki follows the options
-  available to your account and stays aligned with the provider's actual selection.
-- **Spend less time configuring things.** Your plan, available controls, and voice
-  features are detected automatically, with manual controls available when needed.
-- **Work the way you prefer.** Rich formatting, images, voice handoff, local chat
-  organization, and nine interface languages are available in one place.
-- **Stay in control of the workspace.** Hide or restore Shiki from the page, the
-  extension popup, or `Alt+Shift+D` (`Option+Shift+D` on macOS).
-- **Keep your activity private.** Shiki remains local-first with no Shiki account,
-  backend, ads, analytics, or telemetry.
+- **Model and reasoning pickers stay usable everywhere.** An unknown or hidden
+  plan no longer disables Shiki's selectors: if a provider shows a native
+  control, Shiki mirrors it and simply labels unverified options as such.
+- **Current model catalogs.** Updated pickers for ChatGPT (GPT-5.6 Sol,
+  Instant 5.5), Claude (Fable 5, Opus 4.8, Sonnet 5, Haiku 4.5 with the
+  Extended reasoning toggle), Gemini 3.x, Perplexity's 2026 model list, Qwen's
+  full lineup, and Kimi K3/K2.6.
+- **Modes are modes, models are models.** Grok (Fast/Auto/Expert/Heavy),
+  DeepSeek (Instant/Expert/Vision + DeepThink/Search), and Vibe
+  (Fast/Think/Research) are represented as operating modes instead of fake
+  model names, and provider renames are aliased to their current labels.
+- **Perplexity fixes.** Duplicate conversation rows are gone (threads are now
+  de-duplicated by their stable id) and existing threads render instead of
+  showing a blank document.
+- **A clearer popup.** One primary Docs-style switch, a live detection card
+  with plan/model/freshness and a Rescan action, grouped preferences, and a
+  collapsed diagnostics section — fully keyboard accessible.
+- **Faster, safer startup.** Capability scans are cached per browser session
+  (stale-while-revalidate) and Shiki no longer injects on sign-in, consent, or
+  other non-chat pages.
 
 ## Preview
 

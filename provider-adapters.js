@@ -1,7 +1,13 @@
 (function (root) {
   "use strict";
 
-  const CAPABILITY_SCHEMA_VERSION = 3;
+  // v4: models, operating modes, reasoning levels, feature toggles, product
+  // surfaces, tools, and plan restrictions are represented as separate concepts.
+  const CAPABILITY_SCHEMA_VERSION = 4;
+
+  // Menu rows can decorate a model name with a plan/rollout badge. Those badges
+  // are metadata about availability, never part of the model identity.
+  const OPTION_BADGES = ["New", "Max", "Beta", "Preview", "Early access"];
 
   const PROVIDERS = {
     ChatGPT: {
@@ -9,12 +15,19 @@
       selectorKind: "model",
       selectorLabel: "model",
       tiers: ["Free", "Go", "Plus", "Pro"],
-      defaultModel: { id: "gpt-5.5", label: "GPT-5.5" },
+      defaultModel: { id: "gpt-5.6-sol", label: "GPT-5.6 Sol" },
       models: [
-        { label: "GPT-5.5", minTier: "Free", efforts: ["Instant", { label: "Medium", minTier: "Plus" }, { label: "High", minTier: "Plus" }, { label: "Extra High", minTier: "Pro" }, { label: "Pro Standard", minTier: "Pro" }, { label: "Pro Extended", minTier: "Pro" }], default: "Instant" }
+        { label: "GPT-5.6 Sol", minTier: "Free", efforts: ["Instant", { label: "Medium", minTier: "Plus" }, { label: "High", minTier: "Plus" }, { label: "Extra High", minTier: "Pro" }, { label: "Pro Standard", minTier: "Pro" }, { label: "Pro Extended", minTier: "Pro" }], default: "Instant" },
+        { label: "Instant 5.5", minTier: "Free", efforts: ["Instant"], default: "Instant" }
       ],
-      effortLabels: ["Instant", "Medium", "High", "Extra High", "Max", "Ultra", "Pro Standard", "Pro Extended"],
+      modes: [],
+      effortLabels: ["Instant", "Medium", "High", "Extra High", "Pro Standard", "Pro Extended"],
       toggles: [],
+      surfaces: ["Chat", "Work"],
+      tools: [],
+      // Note: "GPT-5.5" is still a distinct pickable model in the live menu, so
+      // it must NOT alias onto the "Instant 5.5" control value.
+      aliases: {},
       planPatterns: [
         ["Pro", /\b(?:chatgpt\s+)?pro\b/i],
         ["Plus", /\b(?:chatgpt\s+)?plus\b/i],
@@ -29,17 +42,17 @@
       tiers: ["Free", "Pro", "Max"],
       defaultModel: { id: "sonnet-5", label: "Sonnet 5" },
       models: [
-        { label: "Fable 5", minTier: "Pro", efforts: ["Low", "Medium", "High", "Extra High", "Max"], toggle: "Thinking", toggleDefault: true, default: "High" },
-        { label: "Sonnet 5", minTier: "Free", efforts: ["Low", "Medium", "High", "Max"], toggle: "Extended", default: "Low" },
-        { label: "Opus 4.8", minTier: "Pro", efforts: ["Low", "Medium", "High", "Extra High", "Max"], toggle: "Thinking", toggleDefault: true, default: "High" },
-        { label: "Sonnet 4.6", minTier: "Free", efforts: ["Low", "Medium", "High", "Max"], toggle: "Thinking", default: "Low" },
-        { label: "Haiku 4.5", minTier: "Pro", efforts: [], toggle: "Extended" },
-        { label: "Opus 4.7", minTier: "Pro", efforts: ["Low", "Medium", "High", "Extra High", "Max"], toggle: "Thinking", toggleDefault: true, default: "Extra High" },
-        { label: "Opus 4.6", minTier: "Pro", efforts: ["Low", "Medium", "High", "Max"], toggle: "Thinking", toggleDefault: true, default: "Medium" },
-        { label: "Opus 3", minTier: "Pro", efforts: [] }
+        { label: "Fable 5", minTier: "Pro", efforts: [], toggle: "Extended", toggleDefault: true },
+        { label: "Opus 4.8", minTier: "Pro", efforts: [], toggle: "Extended", toggleDefault: true },
+        { label: "Sonnet 5", minTier: "Free", efforts: [], toggle: "Extended" },
+        { label: "Haiku 4.5", minTier: "Pro", efforts: [], toggle: "Extended" }
       ],
+      modes: [],
       effortLabels: ["Low", "Medium", "High", "Extra High", "Max"],
-      toggles: ["Thinking", "Extended"],
+      toggles: ["Extended"],
+      surfaces: ["Chat", "Cowork"],
+      tools: [],
+      aliases: {},
       planPatterns: [
         ["Max", /\bclaude\s+max\b|\bmax\s+plan\b/i],
         ["Pro", /\bclaude\s+pro\b|\bpro\s+plan\b/i]
@@ -56,8 +69,12 @@
         { label: "Gemini 3.5 Flash", minTier: "Free", efforts: ["Standard", "Extended"], default: "Standard" },
         { label: "Gemini 3.1 Pro", minTier: "Free", efforts: ["Standard", "Extended", { label: "Deep Think", minTier: "AI Ultra" }], default: "Standard" }
       ],
+      modes: [],
       effortLabels: ["Standard", "Extended", "Deep Think"],
       toggles: [],
+      surfaces: [],
+      tools: [],
+      aliases: {},
       planPatterns: [
         ["AI Ultra", /\b(?:google\s+)?ai\s+ultra\b/i],
         ["AI Pro", /\b(?:google\s+)?ai\s+pro\b/i],
@@ -66,15 +83,22 @@
     },
     Grok: {
       hosts: ["grok.com"],
-      selectorKind: "model",
-      selectorLabel: "model",
+      // The signed-in dropdown selects an operating mode; it does not expose a
+      // model version, so model identity is detected (and reported) separately.
+      selectorKind: "mode",
+      selectorLabel: "mode",
       tiers: ["Free", "SuperGrok Lite", "SuperGrok", "SuperGrok Heavy"],
-      defaultModel: { id: "grok-4.5", label: "Grok 4.5" },
+      defaultModel: { id: "grok", label: "Grok" },
+      defaultMode: "Auto",
       models: [
-        { label: "Grok 4.5", minTier: "Free", efforts: ["Fast", "Search", { label: "Expert", minTier: "SuperGrok" }, { label: "Multi-agent", minTier: "SuperGrok Heavy" }], default: "Fast" }
+        { label: "Grok", minTier: "Free", efforts: [] }
       ],
-      effortLabels: ["Fast", "Search", "Expert", "Multi-agent"],
-      toggles: [],
+      modes: ["Fast", "Auto", { label: "Expert", minTier: "SuperGrok" }, { label: "Heavy", minTier: "SuperGrok Heavy" }],
+      effortLabels: [],
+      toggles: ["Search"],
+      surfaces: [],
+      tools: [],
+      aliases: {},
       planPatterns: [
         ["SuperGrok Heavy", /\bsupergrok\s+heavy\b/i],
         ["SuperGrok Lite", /\bsupergrok\s+lite\b/i],
@@ -83,16 +107,22 @@
     },
     DeepSeek: {
       hosts: ["chat.deepseek.com"],
-      selectorKind: "model",
-      selectorLabel: "model",
+      // DeepSeek's picker chooses a chat mode; the underlying model name is not
+      // exposed by the consumer UI, so no inferred V4 labels are presented.
+      selectorKind: "mode",
+      selectorLabel: "mode",
       tiers: ["Free"],
-      defaultModel: { id: "deepseek-v4-flash", label: "DeepSeek V4 Flash" },
+      defaultModel: { id: "deepseek", label: "DeepSeek" },
+      defaultMode: "Instant",
       models: [
-        { label: "DeepSeek V4 Flash", minTier: "Free", efforts: [], toggle: "Thinking" },
-        { label: "DeepSeek V4 Pro", minTier: "Free", efforts: [], toggle: "Thinking" }
+        { label: "DeepSeek", minTier: "Free", efforts: [] }
       ],
-      effortLabels: ["Instant", "Expert"],
-      toggles: ["DeepThink", "Thinking"],
+      modes: ["Instant", "Expert", "Vision"],
+      effortLabels: [],
+      toggles: ["DeepThink", "Search"],
+      surfaces: [],
+      tools: [],
+      aliases: {},
       planPatterns: []
     },
     Copilot: {
@@ -100,10 +130,15 @@
       selectorKind: "mode",
       selectorLabel: "conversation mode",
       tiers: ["Free", "Microsoft 365"],
-      defaultModel: { id: "copilot-smart", label: "Copilot Smart" },
-      models: [{ label: "Copilot Smart", minTier: "Free", efforts: ["Quick response", "Smart", "Think Deeper", "Study and learn", "Search"], default: "Smart" }],
-      effortLabels: ["Quick response", "Smart", "Think Deeper", "Study and learn", "Search"],
+      defaultModel: { id: "copilot", label: "Copilot" },
+      defaultMode: "Smart",
+      models: [{ label: "Copilot", minTier: "Free", efforts: [] }],
+      modes: ["Quick response", "Smart", "Think Deeper", "Study and learn", "Search"],
+      effortLabels: [],
       toggles: [],
+      surfaces: [],
+      tools: [],
+      aliases: { "Copilot Smart": "Copilot" },
       planPatterns: [["Microsoft 365", /\bmicrosoft\s+365\b/i]]
     },
     Perplexity: {
@@ -112,16 +147,31 @@
       selectorLabel: "model",
       tiers: ["Free", "Pro", "Max"],
       defaultModel: { id: "best", label: "Best" },
+      catalogMatch: true,
       models: [
-        { label: "Best", minTier: "Free", efforts: ["Best", "Pro Search", "Reasoning", "Research"], default: "Best" },
-        { label: "Sonar", minTier: "Pro", efforts: ["Pro Search", "Reasoning"], default: "Pro Search" },
-        { label: "GPT-5.2", minTier: "Pro", efforts: ["Pro Search", "Reasoning"], default: "Pro Search" },
-        { label: "Claude Sonnet 4.6", minTier: "Pro", efforts: ["Pro Search", "Reasoning"], default: "Pro Search" },
-        { label: "Gemini 3.1 Pro", minTier: "Pro", efforts: ["Pro Search", "Reasoning"], default: "Pro Search" },
-        { label: "Grok 4", minTier: "Pro", efforts: ["Pro Search", "Reasoning"], default: "Pro Search" }
+        { label: "Best", minTier: "Free", efforts: [] },
+        { label: "Sonar 2", minTier: "Pro", efforts: [] },
+        { label: "GPT-5.6 Terra", minTier: "Pro", efforts: [] },
+        { label: "GPT-5.6 Sol", minTier: "Pro", efforts: [] },
+        { label: "Gemini 3.1 Pro", minTier: "Pro", efforts: [] },
+        { label: "Claude Sonnet 5", minTier: "Pro", efforts: [] },
+        { label: "Claude Opus 4.8", minTier: "Pro", efforts: [] },
+        { label: "GLM 5.2", minTier: "Pro", efforts: [] },
+        { label: "Kimi K2.6", minTier: "Pro", efforts: [] },
+        { label: "Grok 4.5", minTier: "Pro", efforts: [] },
+        { label: "Nemotron 3 Ultra", minTier: "Pro", efforts: [] }
       ],
-      effortLabels: ["Best", "Pro Search", "Reasoning", "Research"],
+      modes: ["Search", "Research", "Labs"],
+      effortLabels: [],
       toggles: [],
+      surfaces: [],
+      tools: [],
+      aliases: {
+        "Sonar": "Sonar 2",
+        "GPT-5.2": "GPT-5.6 Sol",
+        "Claude Sonnet 4.6": "Claude Sonnet 5",
+        "Grok 4": "Grok 4.5"
+      },
       planPatterns: [["Max", /\bperplexity\s+max\b|\bmax\s+plan\b/i], ["Pro", /\bperplexity\s+pro\b|\bpro\s+plan\b/i]]
     },
     "Meta AI": {
@@ -131,8 +181,12 @@
       tiers: ["Free"],
       defaultModel: { id: "muse-spark", label: "Muse Spark" },
       models: [{ label: "Muse Spark", minTier: "Free", efforts: ["Instant", "Thinking"], default: "Instant" }],
+      modes: [],
       effortLabels: ["Instant", "Thinking"],
       toggles: [],
+      surfaces: [],
+      tools: [],
+      aliases: {},
       planPatterns: []
     },
     "Character.AI": {
@@ -151,8 +205,12 @@
         { label: "Goro", minTier: "c.ai+", efforts: [] },
         { label: "Pawly", minTier: "c.ai+", efforts: [] }
       ],
+      modes: [],
       effortLabels: [],
       toggles: [],
+      surfaces: [],
+      tools: [],
+      aliases: { "Brainiac": "Braniac" },
       planPatterns: [["c.ai+", /\bc\.ai\+|character\.ai\+/i]]
     },
     Poe: {
@@ -162,8 +220,12 @@
       tiers: ["Free", "Subscriber"],
       defaultModel: { id: "assistant", label: "Assistant" },
       models: [{ label: "Assistant", minTier: "Free", efforts: [] }],
+      modes: [],
       effortLabels: [],
       toggles: [],
+      surfaces: [],
+      tools: [],
+      aliases: {},
       planPatterns: [["Subscriber", /\bsubscriber|subscription\b/i]]
     },
     Pi: {
@@ -173,19 +235,30 @@
       tiers: ["Free"],
       defaultModel: { id: "pi", label: "Pi" },
       models: [{ label: "Pi", minTier: "Free", efforts: [] }],
+      modes: [],
       effortLabels: [],
       toggles: [],
+      surfaces: [],
+      tools: [],
+      aliases: {},
       planPatterns: []
     },
     Vibe: {
       hosts: ["chat.mistral.ai"],
+      // Chat / Work / Code are product surfaces, not chat modes, and "Vibe Chat"
+      // is not a model name. The chat-mode picker holds Fast / Think / Research.
       selectorKind: "mode",
-      selectorLabel: "Vibe mode",
+      selectorLabel: "chat mode",
       tiers: ["Free", "Pro", "Team", "Enterprise"],
-      defaultModel: { id: "vibe-chat", label: "Vibe Chat" },
-      models: [{ label: "Vibe Chat", minTier: "Free", efforts: ["Vibe Work", "Vibe Code", "Vibe Chat", "Research"], default: "Vibe Chat" }],
-      effortLabels: ["Vibe Work", "Vibe Code", "Vibe Chat", "Research"],
+      defaultModel: { id: "vibe", label: "Vibe" },
+      defaultMode: "Fast",
+      models: [{ label: "Vibe", minTier: "Free", efforts: [] }],
+      modes: ["Fast", "Think", "Research"],
+      effortLabels: [],
       toggles: [],
+      surfaces: ["Chat", "Work", "Code"],
+      tools: [],
+      aliases: { "Vibe Chat": "Vibe", "Mistral": "Vibe" },
       planPatterns: [["Enterprise", /\benterprise\b/i], ["Team", /\bteam\s+plan\b/i], ["Pro", /\bpro\s+plan\b/i]]
     },
     Qwen: {
@@ -193,18 +266,37 @@
       selectorKind: "model",
       selectorLabel: "model",
       tiers: ["Free"],
-      defaultModel: { id: "qwen3.6", label: "Qwen3.6" },
+      defaultModel: { id: "qwen3.7-plus", label: "Qwen3.7-Plus" },
+      catalogMatch: true,
       models: [
-        { label: "Qwen3.6", minTier: "Free", efforts: ["Normal", "Thinking"], default: "Normal" },
-        { label: "Qwen3.6 Max Preview", minTier: "Free", efforts: ["Normal", "Thinking", "Heavy"], default: "Thinking" },
-        { label: "Qwen3.6 Plus", minTier: "Free", efforts: ["Normal", "Thinking"], default: "Normal" },
-        { label: "Qwen3.6 Flash", minTier: "Free", efforts: ["Normal", "Thinking"], default: "Normal" },
-        { label: "Qwen3.6-35B-A3B", minTier: "Free", efforts: ["Normal", "Thinking"], default: "Normal" },
-        { label: "Qwen3.6-27B", minTier: "Free", efforts: ["Normal", "Thinking"], default: "Normal" },
-        { label: "Qwen3-Max Thinking", minTier: "Free", efforts: ["Thinking", "Heavy"], default: "Thinking" }
+        { label: "Qwen3.7-Plus", minTier: "Free", efforts: ["Auto", "Thinking", "Fast"], default: "Auto" },
+        { label: "Qwen3.7-Max", minTier: "Free", efforts: ["Auto", "Thinking", "Fast"], default: "Auto" },
+        { label: "Qwen3.6-Plus", minTier: "Free", efforts: ["Auto", "Thinking", "Fast"], default: "Auto" },
+        { label: "Qwen3.6-Max-Preview", minTier: "Free", efforts: ["Auto", "Thinking", "Fast"], default: "Auto" },
+        { label: "Qwen3.6-27B", minTier: "Free", efforts: ["Auto", "Thinking", "Fast"], default: "Auto" },
+        { label: "Qwen3.6-35B-A3B", minTier: "Free", efforts: ["Auto", "Thinking", "Fast"], default: "Auto" },
+        { label: "Qwen3.5-Plus", minTier: "Free", efforts: ["Auto", "Thinking", "Fast"], default: "Auto" },
+        { label: "Qwen3.5-Omni-Plus", minTier: "Free", efforts: ["Auto", "Thinking", "Fast"], default: "Auto" },
+        { label: "Qwen3.5-Flash", minTier: "Free", efforts: ["Auto", "Thinking", "Fast"], default: "Auto" },
+        { label: "Qwen3.5-397B-A17B", minTier: "Free", efforts: ["Auto", "Thinking", "Fast"], default: "Auto" },
+        { label: "Qwen3.5-Omni-Flash", minTier: "Free", efforts: ["Auto", "Thinking", "Fast"], default: "Auto" },
+        { label: "Qwen3-Max", minTier: "Free", efforts: ["Auto", "Thinking", "Fast"], default: "Auto" },
+        { label: "Qwen3-235B-A22B-2507", minTier: "Free", efforts: ["Auto", "Thinking", "Fast"], default: "Auto" },
+        { label: "Qwen3-Coder", minTier: "Free", efforts: ["Auto", "Thinking", "Fast"], default: "Auto" },
+        { label: "Qwen3-VL-235B-A22B", minTier: "Free", efforts: ["Auto", "Thinking", "Fast"], default: "Auto" },
+        { label: "Qwen3-Omni-Flash", minTier: "Free", efforts: ["Auto", "Thinking", "Fast"], default: "Auto" }
       ],
-      effortLabels: ["Normal", "Thinking", "Heavy", "Deep Research"],
+      modes: [],
+      effortLabels: ["Auto", "Thinking", "Fast"],
       toggles: [],
+      surfaces: [],
+      tools: ["Deep Research", "Create Image", "Create Video", "Web Dev", "Slides", "Attachments", "Tools", "More"],
+      aliases: {
+        "Qwen3.6": "Qwen3.6-Plus",
+        "Qwen3.6 Plus": "Qwen3.6-Plus",
+        "Qwen3.6 Max Preview": "Qwen3.6-Max-Preview",
+        "Qwen3-Max Thinking": "Qwen3-Max"
+      },
       planPatterns: []
     },
     Kimi: {
@@ -212,10 +304,19 @@
       selectorKind: "model",
       selectorLabel: "model",
       tiers: ["Adagio", "Moderato", "Allegretto", "Allegro", "Vivace"],
-      defaultModel: { id: "kimi-k2.6", label: "Kimi K2.6" },
-      models: [{ label: "Kimi K2.6", minTier: "Adagio", efforts: ["Instant", "Thinking", "Agent", "Agent Swarm"], default: "Instant" }],
-      effortLabels: ["Instant", "Thinking", "Agent", "Agent Swarm"],
+      defaultModel: { id: "kimi-k2.6", label: "K2.6" },
+      catalogMatch: true,
+      models: [
+        { label: "K3", minTier: "Adagio", efforts: ["Standard", "Instant", "Thinking"], default: "Standard" },
+        { label: "K3 Swarm", minTier: "Adagio", efforts: ["Standard"], default: "Standard" },
+        { label: "K2.6", minTier: "Adagio", efforts: ["Standard", "Instant", "Thinking"], default: "Standard" }
+      ],
+      modes: [],
+      effortLabels: ["Standard", "Instant", "Thinking"],
       toggles: ["Web search"],
+      surfaces: ["Chat", "Kimi Work", "Kimi Code", "Kimi Claw"],
+      tools: ["Slides", "Deep Research", "Websites", "Docs", "Sheets", "Swarm"],
+      aliases: { "Kimi K3": "K3", "Kimi K3 Swarm": "K3 Swarm", "Kimi K2.6": "K2.6" },
       planPatterns: [
         ["Vivace", /\bvivace\b/i],
         ["Allegro", /\ballegro\b/i],
@@ -231,8 +332,12 @@
       tiers: ["Free"],
       defaultModel: { id: "default", label: "Default" },
       models: [{ label: "Default", minTier: "Free", efforts: [] }],
+      modes: [],
       effortLabels: [],
       toggles: [],
+      surfaces: [],
+      tools: [],
+      aliases: {},
       planPatterns: []
     }
   };
@@ -259,8 +364,28 @@
       .trim();
   }
 
+  function compact(value) {
+    return normalizeOption(value).toLowerCase().replace(/[^a-z0-9.]/g, "");
+  }
+
+  function optionLabel(entry) {
+    return typeof entry === "string" ? entry : String((entry && entry.label) || "");
+  }
+
+  // Resolve a provider rename/stale label to the current native label. Unknown
+  // labels pass through unchanged so brand-new host options are never dropped.
+  function resolveModelAlias(provider, label) {
+    const config = PROVIDERS[provider] || PROVIDERS.AI;
+    const aliases = config.aliases || {};
+    const target = compact(label);
+    for (const [from, to] of Object.entries(aliases)) {
+      if (compact(from) === target) return to;
+    }
+    return normalizeOption(label);
+  }
+
   function sanitizeModelLabels(provider, values) {
-    const normalized = unique((values || []).map(normalizeOption));
+    const normalized = unique((values || []).map((value) => resolveModelAlias(provider, value)));
     if (provider !== "Claude") return normalized;
 
     // Claude 4 and 4.1 are retired, and a bare family major such as "Opus 4"
@@ -273,83 +398,181 @@
     });
   }
 
+  // Plan/rollout badges decorating an option row ("Claude Opus 4.8  Max").
+  // Returned as metadata; the badge word is never folded into the label unless
+  // the matched label itself contains it (e.g. "Qwen3.7-Max").
+  function optionBadgesFor(text, matchedLabel) {
+    // Badges render as trailing chips whose textContent concatenates onto the
+    // label ("GPT-5.6 TerraNew", "Claude Opus 4.8Max"), so compare compacted
+    // text suffixes. A badge word that is part of the model's own name
+    // (Qwen3.7-Max) is never treated as a badge.
+    const row = compact(text);
+    const label = compact(matchedLabel);
+    const found = [];
+    OPTION_BADGES.forEach((badge) => {
+      const badgeCompact = compact(badge);
+      if (!badgeCompact || label.includes(badgeCompact)) return;
+      if (row.endsWith(badgeCompact)) found.push(badge);
+    });
+    return found;
+  }
+
+  // Match menu rows against the provider's known catalog + aliases. Used for
+  // providers whose native menus mix vendor names, badges, and descriptions
+  // (Perplexity, Qwen, Kimi). Returns [{ label, badges }] in catalog order.
+  function recognizeCatalogModels(provider, values) {
+    const config = PROVIDERS[provider] || PROVIDERS.AI;
+    const candidates = [
+      ...config.models.map((model) => model.label),
+      ...Object.keys(config.aliases || {})
+    ];
+    const rows = (values || []).map(normalizeOption).filter(Boolean);
+    const found = new Map();
+    rows.forEach((row) => {
+      const rowCompact = compact(row);
+      let best = null;
+      candidates.forEach((candidate) => {
+        const candidateCompact = compact(candidate);
+        if (!candidateCompact || !rowCompact.includes(candidateCompact)) return;
+        if (!best || candidateCompact.length > compact(best).length) best = candidate;
+      });
+      if (!best) return;
+      const label = resolveModelAlias(provider, best);
+      const badges = optionBadgesFor(row, label);
+      const existing = found.get(label) || [];
+      found.set(label, unique([...existing, ...badges]));
+    });
+    const ordered = [];
+    config.models.forEach((model) => {
+      if (found.has(model.label)) ordered.push({ label: model.label, badges: found.get(model.label) });
+    });
+    found.forEach((badges, label) => {
+      if (!ordered.some((entry) => entry.label === label)) ordered.push({ label, badges });
+    });
+    return ordered;
+  }
+
+  function recognizeModelDetails(provider, values) {
+    if ((PROVIDERS[provider] || {}).catalogMatch) {
+      return recognizeCatalogModels(provider, values);
+    }
+    return recognizeModels(provider, values).map((label) => ({ label, badges: [] }));
+  }
+
   function recognizeModels(provider, values) {
+    if ((PROVIDERS[provider] || {}).catalogMatch) {
+      return recognizeCatalogModels(provider, values).map((entry) => entry.label);
+    }
     const joined = (values || []).map(normalizeOption).join("\n");
     const found = [];
     let matches = [];
+    // NOTE: menu-row textContent concatenates spans without whitespace
+    // ("Opus 4.8For complex tasks"), so version numbers end with a (?![0-9.])
+    // lookahead instead of \b, and suffix words allow a following capital.
     if (provider === "ChatGPT") {
-      matches = joined.match(/\b(?:GPT[-\s]?[0-9]+(?:\.[0-9]+)*(?:\s+(?:Sol|Terra|Luna))?|o[0-9]+(?:[-\s][a-z0-9]+)?)\b/gi) || [];
+      matches = joined.match(/\b(?:GPT[-\s]?[0-9]+(?:\.[0-9]+)*(?:\s+(?:Sol|Terra|Luna))?|Instant\s*[0-9]+(?:\.[0-9]+)+(?![0-9.])|o[0-9]+(?:[-\s][a-z0-9]+)?\b)/gi) || [];
       matches = matches.map((value) => /^gpt/i.test(value)
         ? `GPT-${value.replace(/^gpt[-\s]?/i, "").replace(/\b(sol|terra|luna)\b/i, (word) => word[0].toUpperCase() + word.slice(1).toLowerCase())}`
-        : value.toLowerCase());
+        : (/^instant/i.test(value) ? value.replace(/^instant\s*/i, "Instant ") : value.toLowerCase()));
     } else if (provider === "Claude") {
-      matches = joined.match(/\b(?:Claude\s+)?(?:Fable|Opus|Sonnet|Haiku)\s+[0-9]+(?:\.[0-9]+)*\b/gi) || [];
+      matches = joined.match(/\b(?:Claude\s+)?(?:Fable|Opus|Sonnet|Haiku)\s+[0-9]+(?:\.[0-9]+)*(?![0-9.])/gi) || [];
       matches = matches.map((value) => value.replace(/^Claude\s+/i, "").replace(/^(fable|opus|sonnet|haiku)/i, (word) => word[0].toUpperCase() + word.slice(1).toLowerCase()));
     } else if (provider === "Gemini") {
-      matches = joined.match(/\b(?:Gemini\s+)?[0-9]+(?:\.[0-9]+)*\s+(?:Flash(?:[-\s]Lite)?|Pro)\b/gi) || [];
+      // Case-sensitive: the (?![a-z]) boundary must allow a following capital
+      // ("3.1 ProAdvanced math…") while rejecting mid-word hits ("Promax").
+      matches = joined.match(/\b(?:Gemini\s+)?[0-9]+(?:\.[0-9]+)*\s+(?:Flash[-\s]Lite|Flash|Pro)(?![a-z])/g) || [];
       matches = matches.map((value) => /^gemini/i.test(value) ? value : `Gemini ${value}`);
     } else if (provider === "Grok") {
-      matches = joined.match(/\bGrok\s+[0-9]+(?:\.[0-9]+)*\b/gi) || [];
+      matches = joined.match(/\bGrok\s+[0-9]+(?:\.[0-9]+)*(?![0-9.])/gi) || [];
       matches = matches.map((value) => value.replace(/^grok/i, "Grok"));
     } else if (provider === "DeepSeek") {
-      matches = joined.match(/\bDeepSeek[-\s]?V?[0-9]+(?:\.[0-9]+)*(?:[-\s](?:Pro|Flash))?\b/gi) || [];
+      matches = joined.match(/\bDeepSeek[-\s]?V?[0-9]+(?:\.[0-9]+)*(?![0-9.])/gi) || [];
       matches = matches.map((value) => value
         .replace(/^deepseek[-\s]?/i, "DeepSeek ")
-        .replace(/\bv(?=\d)/i, "V")
-        .replace(/[-\s]+(pro|flash)$/i, (_match, mode) => ` ${mode[0].toUpperCase()}${mode.slice(1).toLowerCase()}`));
-    } else if (provider === "Perplexity" || provider === "Poe") {
-      matches = joined.match(/\b(?:Sonar|GPT[-\s]?[0-9]+(?:\.[0-9]+)*(?:\s+(?:Thinking|Pro))?|Claude\s+(?:Opus|Sonnet|Haiku)\s+[0-9]+(?:\.[0-9]+)*|Gemini\s+[0-9]+(?:\.[0-9]+)*\s+Pro|Grok\s+[0-9]+(?:\.[0-9]+)*|DeepSeek[-\s]?V?[0-9]+(?:\.[0-9]+)*(?:[-\s](?:Pro|Flash))?|Qwen[0-9.]+(?:[-\s][\w]+)*|Kimi\s+K?[0-9.]+)\b/gi) || [];
+        .replace(/\bv(?=\d)/i, "V"));
+    } else if (provider === "Poe") {
+      matches = joined.match(/\b(?:Sonar(?:\s+[0-9]+)?|GPT[-\s]?[0-9]+(?:\.[0-9]+)*(?:\s+(?:Sol|Terra|Luna|Thinking|Pro))?|Claude\s+(?:Opus|Sonnet|Haiku)\s+[0-9]+(?:\.[0-9]+)*|Gemini\s+[0-9]+(?:\.[0-9]+)*\s+Pro|Grok\s+[0-9]+(?:\.[0-9]+)*|DeepSeek[-\s]?V?[0-9]+(?:\.[0-9]+)*|Qwen[0-9.]+(?:[-\s][\w]+)*|Kimi\s+K?[0-9.]+|GLM\s+[0-9.]+|Nemotron\s+[0-9]+(?:\s+\w+)?)\b/gi) || [];
     } else if (provider === "Meta AI") {
       matches = joined.match(/\bMuse\s+Spark\b/gi) || [];
       matches = matches.map(() => "Muse Spark");
     } else if (provider === "Character.AI") {
       const styles = ["Dynamic", "PipSqueak", "Prime", "Braniac", "Brainiac", "Flash", "Goro", "Pawly"];
       matches = styles.filter((style) => new RegExp(`\\b${style}\\b`, "i").test(joined));
-      matches = matches.map((value) => value === "Brainiac" ? "Braniac" : value);
-    } else if (provider === "Qwen") {
-      matches = joined.match(/\bQwen[0-9.]+(?:[-\s](?:Max|Plus|Flash|Thinking|Preview|[0-9]+B|A[0-9]+B))*\b/gi) || [];
-      matches = matches.map((value) => value.replace(/^qwen/i, "Qwen"));
-    } else if (provider === "Kimi") {
-      matches = joined.match(/\b(?:Kimi\s+)?K[0-9]+(?:\.[0-9]+)*(?:[-\s](?:Instant|Thinking|Agent|Code))*\b/gi) || [];
-      matches = matches.map((value) => {
-        const branded = /^kimi/i.test(value) ? value.replace(/^kimi/i, "Kimi") : `Kimi ${value}`;
-        return branded.replace(/[-\s]+(?:Instant|Thinking|Agent|Code)$/i, "");
-      });
     }
     found.push(...matches.map(normalizeOption));
     return sanitizeModelLabels(provider, found);
   }
 
-  function recognizeEfforts(provider, values) {
-    const config = PROVIDERS[provider] || PROVIDERS.AI;
+  function recognizeLabelled(labels, values) {
     const texts = (values || []).map(normalizeOption);
-    const aliasesFor = (label) => {
-      const normalized = label.toLowerCase().replace(/[^a-z0-9]+/g, "");
-      return normalized === "extrahigh" ? ["extrahigh", "xhigh", "extra"]
-        : normalized === "prostandard" ? ["prostandard", "prostandardreasoning"]
-          : normalized === "proextended" ? ["proextended", "proextendedreasoning"]
-            : [normalized];
-    };
     const found = new Set();
     texts.forEach((text) => {
-      const compact = text.toLowerCase().replace(/[^a-z0-9]+/g, "");
-      const matches = config.effortLabels.flatMap((label) => aliasesFor(label)
-        // Menu rows normally start with the level, while collapsed provider
-        // controls commonly end with it (for example "Model: Opus 4.8 Low").
-        .filter((alias) => compact === alias || compact.startsWith(alias) || compact.endsWith(alias))
-        .map((alias) => ({ label, length: alias.length })));
-      // Prefer the most specific option when one label prefixes another. For
-      // example, an "Agent Swarm" row must not also unlock plain "Agent".
-      matches.sort((a, b) => b.length - a.length);
+      const textCompact = text.toLowerCase().replace(/[^a-z0-9]+/g, "");
+      // Menu rows normally start with the level ("AutoChooses Fast or Expert"),
+      // while collapsed provider controls commonly end with it ("Model: Opus
+      // 4.8 Low"). A prefix match must beat a suffix match so a row's own name
+      // wins over another level mentioned in its description.
+      const matches = labels
+        .map(optionLabel)
+        .map((label) => ({ label, alias: label.toLowerCase().replace(/[^a-z0-9]+/g, "") }))
+        .map(({ label, alias }) => ({
+          label,
+          alias,
+          rank: !alias ? 0
+            : textCompact === alias ? 3
+              : textCompact.startsWith(alias) ? 2
+                : textCompact.endsWith(alias) ? 1 : 0
+        }))
+        .filter((entry) => entry.rank > 0);
+      matches.sort((a, b) => (b.rank - a.rank) || (b.alias.length - a.alias.length));
       if (matches[0]) found.add(matches[0].label);
     });
-    return config.effortLabels.filter((label) => found.has(label));
+    return labels.map(optionLabel).filter((label) => found.has(label));
+  }
+
+  function recognizeEfforts(provider, values) {
+    const config = PROVIDERS[provider] || PROVIDERS.AI;
+    const aliased = (values || []).map((value) => {
+      const c = String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+      if (c.startsWith("extrahigh") || c.startsWith("xhigh") || c === "extra") return "Extra High";
+      if (c.startsWith("prostandard")) return "Pro Standard";
+      if (c.startsWith("proextended")) return "Pro Extended";
+      return value;
+    });
+    return recognizeLabelled(config.effortLabels, aliased);
+  }
+
+  function recognizeModes(provider, values) {
+    const config = PROVIDERS[provider] || PROVIDERS.AI;
+    return recognizeLabelled(config.modes || [], values);
+  }
+
+  // DOM textContent concatenates adjacent spans without whitespace ("Extended" +
+  // "Always uses deep reasoning" reads back as "ExtendedAlways…"), so toggle
+  // matching compares compacted text prefixes instead of word boundaries.
+  function toggleMatchesText(label, text) {
+    const needle = String(label).toLowerCase().replace(/[^a-z0-9]+/g, "");
+    const haystack = normalizeOption(text).toLowerCase().replace(/[^a-z0-9]+/g, "");
+    return !!needle && (haystack === needle || haystack.startsWith(needle) || haystack.endsWith(needle));
   }
 
   function recognizeToggles(provider, values) {
     const config = PROVIDERS[provider] || PROVIDERS.AI;
-    const texts = (values || []).map((value) => normalizeOption(value).toLowerCase());
-    return config.toggles.filter((label) => texts.some((text) => text === label.toLowerCase() || text.startsWith(`${label.toLowerCase()} `)));
+    return config.toggles.filter((label) => (values || []).some((text) => toggleMatchesText(label, text)));
+  }
+
+  // Active on/off state for known feature toggles, read from switch/radio
+  // semantics rather than visible text. `entries` = [{ text, checked }].
+  function recognizeToggleStates(provider, entries) {
+    const config = PROVIDERS[provider] || PROVIDERS.AI;
+    const states = {};
+    (entries || []).forEach((entry) => {
+      if (!entry || typeof entry.checked !== "boolean") return;
+      config.toggles.forEach((label) => {
+        if (toggleMatchesText(label, entry.text)) states[label] = entry.checked;
+      });
+    });
+    return states;
   }
 
   function explicitPlan(provider, values) {
@@ -362,11 +585,11 @@
   }
 
   function modelOptionAliases(value) {
-    const compact = normalizeOption(value).toLowerCase().replace(/[^a-z0-9.]/g, "");
-    if (!compact) return [];
-    const withoutState = compact.replace(/^(?:selected|currentmodel)/, "");
-    const withoutBrand = withoutState.replace(/^(?:chatgpt|claude|gemini)/, "");
-    return unique([compact, withoutState, withoutBrand]);
+    const value2 = normalizeOption(value).toLowerCase().replace(/[^a-z0-9.]/g, "");
+    if (!value2) return [];
+    const withoutState = value2.replace(/^(?:selected|currentmodel)/, "");
+    const withoutBrand = withoutState.replace(/^(?:chatgpt|claude|gemini|kimi)/, "");
+    return unique([value2, withoutState, withoutBrand]);
   }
 
   function modelOptionScore(label, optionText) {
@@ -403,6 +626,7 @@
     if (explicit) return { label: explicit, confidence: "high", source: "page" };
 
     const efforts = new Set((capabilities?.efforts || []).map((value) => normalizeOption(value).toLowerCase()));
+    const modes = new Set((capabilities?.modes || []).map((value) => normalizeOption(value).toLowerCase()));
     if (provider === "ChatGPT") {
       if (efforts.has("pro standard") || efforts.has("pro extended") || efforts.has("extra high")) {
         return { label: "Pro", confidence: "high", source: "capabilities" };
@@ -410,49 +634,114 @@
       if (capabilities?.modelSelector && (efforts.has("medium") || efforts.has("high"))) {
         return { label: "Plus or workspace", confidence: "medium", source: "capabilities" };
       }
-      if (!capabilities?.modelSelector) return { label: "Free", confidence: "medium", source: "capabilities" };
-      return { label: "Paid or workspace", confidence: "low", source: "capabilities" };
+      if (capabilities?.scanned && capabilities?.nativeControl === false) {
+        return { label: "Free", confidence: "medium", source: "capabilities" };
+      }
+      return { label: "Not shown on page", confidence: "low", source: "capabilities" };
     }
     if (provider === "Claude") {
-      if (!capabilities?.modelSelector) return { label: "Free", confidence: "medium", source: "capabilities" };
-      return { label: "Pro or Max", confidence: "medium", source: "capabilities" };
+      if (capabilities?.scanned && capabilities?.nativeControl === false) {
+        return { label: "Free", confidence: "medium", source: "capabilities" };
+      }
+      return { label: "Not shown on page", confidence: "low", source: "capabilities" };
     }
     if (provider === "Gemini") {
       if (efforts.has("deep think")) return { label: "AI Ultra", confidence: "high", source: "capabilities" };
-      // Flash-Lite, Flash, and Pro are now visible across consumer tiers. Their
+      // Flash-Lite, Flash, and Pro are visible across consumer tiers, so their
       // presence no longer distinguishes Free, AI Plus, or AI Pro.
-      return { label: "Plan not exposed", confidence: "low", source: "capabilities" };
+      return { label: "Not shown on page", confidence: "low", source: "capabilities" };
     }
     if (provider === "Grok") {
-      if (efforts.has("multi-agent") || efforts.has("expert")) {
-        return { label: "SuperGrok or higher", confidence: "medium", source: "capabilities" };
-      }
-      return { label: "Free or paid", confidence: "low", source: "capabilities" };
+      if (modes.has("heavy")) return { label: "SuperGrok Heavy", confidence: "medium", source: "capabilities" };
+      if (modes.has("expert")) return { label: "SuperGrok or higher", confidence: "medium", source: "capabilities" };
+      return { label: "Not shown on page", confidence: "low", source: "capabilities" };
     }
     if (provider === "DeepSeek") return { label: "Free", confidence: "medium", source: "capabilities" };
     if (["Meta AI", "Pi", "Qwen"].includes(provider)) return { label: "Free", confidence: "medium", source: "capabilities" };
-    if (provider === "Kimi") return { label: "Plan not exposed", confidence: "low", source: "capabilities" };
-    if (provider === "Character.AI") return { label: explicit || "Free or c.ai+", confidence: explicit ? "high" : "low", source: explicit ? "page" : "capabilities" };
-    if (provider === "Poe") return { label: explicit || "Free or subscriber", confidence: explicit ? "high" : "low", source: explicit ? "page" : "capabilities" };
-    if (provider === "Copilot") return { label: explicit || "Free or Microsoft 365", confidence: explicit ? "high" : "low", source: explicit ? "page" : "capabilities" };
+    if (provider === "Kimi") return { label: "Not shown on page", confidence: "low", source: "capabilities" };
+    if (provider === "Character.AI") return { label: explicit || "Not shown on page", confidence: explicit ? "high" : "low", source: explicit ? "page" : "capabilities" };
+    if (provider === "Poe") return { label: explicit || "Not shown on page", confidence: explicit ? "high" : "low", source: explicit ? "page" : "capabilities" };
+    if (provider === "Copilot") return { label: explicit || "Not shown on page", confidence: explicit ? "high" : "low", source: explicit ? "page" : "capabilities" };
     if (provider === "Perplexity") {
       const advanced = (capabilities?.models || []).some((model) => !/^Best$/i.test(normalizeOption(model)));
       if (advanced) return { label: "Pro or Max", confidence: "medium", source: "capabilities" };
-      return { label: "Free or paid", confidence: "low", source: "capabilities" };
+      return { label: "Not shown on page", confidence: "low", source: "capabilities" };
     }
-    if (provider === "Vibe") return { label: explicit || "Plan not exposed", confidence: explicit ? "high" : "low", source: explicit ? "page" : "capabilities" };
+    if (provider === "Vibe") return { label: explicit || "Not shown on page", confidence: explicit ? "high" : "low", source: explicit ? "page" : "capabilities" };
     return { label: "Unknown", confidence: "low", source: "capabilities" };
+  }
+
+  // How much Shiki actually verified about the provider's native controls.
+  // An unknown plan is never grounds to call a selector unavailable: only a
+  // completed scan that found no native control at all reports "unavailable".
+  function availabilityFor(snapshot) {
+    if (!snapshot || typeof snapshot !== "object" || !snapshot.scanned) return "unknown";
+    if (snapshot.nativeControl === false) return "unavailable";
+    if (snapshot.optionsVerified) return "confirmed";
+    return "uncertain";
+  }
+
+  // Freshness class for a snapshot, given the caller's TTL.
+  function freshnessFor(snapshot, ttlMs, now = Date.now()) {
+    if (!snapshot || typeof snapshot !== "object") return "none";
+    if (!snapshot.scanned) return "detecting";
+    const age = now - (Number(snapshot.updatedAt) || 0);
+    if (age < 0) return "stale";
+    return age <= ttlMs ? "live" : "stale";
+  }
+
+  // Stable identity for a conversation link so retitled slugs, query strings,
+  // and hash fragments never create duplicate entries. Perplexity thread URLs
+  // end in a mixed-case/digit id token after the human slug; key on that.
+  function canonicalConversationId(provider, href) {
+    // Extract the pathname without relying on the URL constructor (this module
+    // also runs in bare test sandboxes): strip scheme+host, query, and hash.
+    const raw = String(href || "");
+    const withoutOrigin = raw.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, "");
+    const path = (withoutOrigin.split(/[?#]/)[0] || "/").replace(/\/+$/, "") || "/";
+    if (provider === "Perplexity") {
+      const segments = path.split("/").filter(Boolean);
+      const last = segments[segments.length - 1] || "";
+      // Plain-UUID thread paths are already stable — never truncate them.
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(last)) return path;
+      const tail = last.split("-").pop() || "";
+      if (segments.length >= 2 && tail.length >= 12 && /[A-Z0-9]/.test(tail) && /^[A-Za-z0-9_.]+$/.test(tail)) {
+        return `/${segments[0]}/${tail}`;
+      }
+    }
+    return path;
   }
 
   function sanitizeCapabilitySnapshot(provider, snapshot, extensionVersion = "") {
     if (!snapshot || typeof snapshot !== "object") return null;
     if (snapshot.schemaVersion !== CAPABILITY_SCHEMA_VERSION) return null;
     if (extensionVersion && snapshot.extensionVersion !== extensionVersion) return null;
+    if (snapshot.provider && snapshot.provider !== provider) return null;
 
     const config = PROVIDERS[provider] || PROVIDERS.AI;
     const efforts = unique(snapshot.efforts || []).filter((label) => config.effortLabels.includes(label));
+    const modeLabels = (config.modes || []).map(optionLabel);
+    const modes = unique(snapshot.modes || []).filter((label) => modeLabels.includes(label));
     const toggles = unique(snapshot.toggles || []).filter((label) => config.toggles.includes(label));
     const models = sanitizeModelLabels(provider, snapshot.models || []);
+    const toggleStates = {};
+    if (snapshot.toggleStates && typeof snapshot.toggleStates === "object") {
+      Object.entries(snapshot.toggleStates).forEach(([label, on]) => {
+        if (config.toggles.includes(label) && typeof on === "boolean") toggleStates[label] = on;
+      });
+    }
+    const modelBadges = {};
+    if (snapshot.modelBadges && typeof snapshot.modelBadges === "object") {
+      Object.entries(snapshot.modelBadges).forEach(([label, badges]) => {
+        const resolved = resolveModelAlias(provider, label);
+        if (!models.includes(resolved)) return;
+        const clean = unique(badges).filter((badge) => OPTION_BADGES.includes(badge));
+        if (clean.length) modelBadges[resolved] = clean;
+      });
+    }
+    const nativeControl = snapshot.nativeControl === true || snapshot.modelSelector === true;
+    const optionsVerified = snapshot.optionsVerified === true
+      && (models.length > 1 || modes.length > 0 || efforts.length > 0 || toggles.length > 0);
     return {
       ...snapshot,
       provider,
@@ -461,24 +750,40 @@
       selectorKind: config.selectorKind || "model",
       selectorLabel: config.selectorLabel || config.selectorKind || "model",
       models,
+      modes,
       efforts,
       toggles,
-      modelSelector: Boolean(snapshot.modelSelector && (models.length > 1 || efforts.length || toggles.length)),
-      effortSelector: Boolean(snapshot.effortSelector && (efforts.length || toggles.length))
+      toggleStates,
+      modelBadges,
+      nativeControl,
+      optionsVerified,
+      activeMode: modes.includes(snapshot.activeMode) ? snapshot.activeMode : "",
+      // A native control being present keeps the selector usable even when the
+      // option list could not be verified (availability = "uncertain").
+      modelSelector: nativeControl,
+      effortSelector: Boolean(efforts.length || toggles.length || modes.length)
     };
   }
 
   root.ShikiProviderAdapters = Object.freeze({
     CAPABILITY_SCHEMA_VERSION,
+    OPTION_BADGES,
     PROVIDERS,
     providerForHost,
     normalizeOption,
     recognizeModels,
+    recognizeModelDetails,
     recognizeEfforts,
+    recognizeModes,
     recognizeToggles,
+    recognizeToggleStates,
+    resolveModelAlias,
     sanitizeModelLabels,
     sanitizeCapabilitySnapshot,
     inferPlan,
+    availabilityFor,
+    freshnessFor,
+    canonicalConversationId,
     modelOptionScore,
     unique
   });

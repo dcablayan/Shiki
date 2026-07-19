@@ -253,5 +253,89 @@
   },
   "voiceUnavailable": {
     "message": "このアカウントでは音声モードを利用できません。"
+  },
+  "popupBrand": {
+    "message": "Shiki"
+  },
+  "popupNoProvider": {
+    "message": "AIタブなし"
+  },
+  "popupDetection": {
+    "message": "検出"
+  },
+  "popupProvider": {
+    "message": "プロバイダー"
+  },
+  "popupPlan": {
+    "message": "プラン"
+  },
+  "popupModel": {
+    "message": "モデル"
+  },
+  "popupMode": {
+    "message": "モード"
+  },
+  "popupControls": {
+    "message": "ネイティブコントロール"
+  },
+  "popupControlsFound": {
+    "message": "検出済み"
+  },
+  "popupControlsUncertain": {
+    "message": "検出済み — 選択肢は未確認"
+  },
+  "popupControlsNotFound": {
+    "message": "このページには表示されていません"
+  },
+  "popupControlsUnknown": {
+    "message": "未確認"
+  },
+  "popupFreshLive": {
+    "message": "ライブ"
+  },
+  "popupFreshStale": {
+    "message": "古い — 再スキャンします"
+  },
+  "popupFreshDetecting": {
+    "message": "検出中…"
+  },
+  "popupFreshUnsupported": {
+    "message": "ここでは非対応"
+  },
+  "popupRescan": {
+    "message": "再スキャン"
+  },
+  "popupScanning": {
+    "message": "ページをスキャン中…"
+  },
+  "popupScanDone": {
+    "message": "検出を更新しました。"
+  },
+  "popupScanFailed": {
+    "message": "このページに接続できませんでした。対応するAIチャットを開いてもう一度お試しください。"
+  },
+  "popupNoTab": {
+    "message": "検出を見るには対応するAIページを開いてください。"
+  },
+  "popupUnsupportedRoute": {
+    "message": "ログイン・同意・その他チャット以外のページではShikiは無効のままです。"
+  },
+  "popupPlanUnknownExplain": {
+    "message": "このプロバイダーはページ上にプラン情報を表示しません。コントロールは有効のままで、利用可否は不確定な場合があります。"
+  },
+  "popupPlanInferredExplain": {
+    "message": "「$1」は表示中のコントロールからの推定であり、プロバイダーが表示したものではありません。"
+  },
+  "popupAppearance": {
+    "message": "外観と入力"
+  },
+  "popupDiagnostics": {
+    "message": "プロバイダー対応と診断"
+  },
+  "popupCacheNote": {
+    "message": "キャッシュ: ヒット$1 · ミス$2 · 無効化$3"
+  },
+  "popupCacheAge": {
+    "message": "$1秒前にスキャン"
   }
 }

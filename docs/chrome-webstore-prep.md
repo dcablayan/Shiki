@@ -87,8 +87,8 @@ Remaining visual review item: `icons/` should still be reviewed against the bran
 
 - Public version: `1.3.0`.
 - Public distribution: Chrome Web Store now; Safari coming soon.
-- Next candidate: `1.5.0`.
-- Candidate upload package: `dist/shiki-chrome-webstore-v1.5.0.zip`.
+- Next candidate: `1.6.0`.
+- Candidate upload package: `dist/shiki-chrome-webstore-v1.6.0.zip`.
 - Candidate size: 67,405 bytes.
 - Candidate SHA-256: `2b674d718c9fa2eb0e52cb220fb5d8007a5d92b23141582193973258ce3c0e66`.
 - Candidate focus: release-scoped capability discovery, exact current-model

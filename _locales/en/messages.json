@@ -253,5 +253,89 @@
   },
   "voiceUnavailable": {
     "message": "Voice mode is not available on this account."
+  },
+  "popupBrand": {
+    "message": "Shiki"
+  },
+  "popupNoProvider": {
+    "message": "No AI tab"
+  },
+  "popupDetection": {
+    "message": "Detection"
+  },
+  "popupProvider": {
+    "message": "Provider"
+  },
+  "popupPlan": {
+    "message": "Plan"
+  },
+  "popupModel": {
+    "message": "Model"
+  },
+  "popupMode": {
+    "message": "Mode"
+  },
+  "popupControls": {
+    "message": "Native controls"
+  },
+  "popupControlsFound": {
+    "message": "Found"
+  },
+  "popupControlsUncertain": {
+    "message": "Found — options unverified"
+  },
+  "popupControlsNotFound": {
+    "message": "Not shown by this page"
+  },
+  "popupControlsUnknown": {
+    "message": "Not checked yet"
+  },
+  "popupFreshLive": {
+    "message": "Live"
+  },
+  "popupFreshStale": {
+    "message": "Stale — will rescan"
+  },
+  "popupFreshDetecting": {
+    "message": "Detecting…"
+  },
+  "popupFreshUnsupported": {
+    "message": "Not supported here"
+  },
+  "popupRescan": {
+    "message": "Rescan"
+  },
+  "popupScanning": {
+    "message": "Scanning the page…"
+  },
+  "popupScanDone": {
+    "message": "Detection updated."
+  },
+  "popupScanFailed": {
+    "message": "Couldn't reach this page. Open a supported AI chat and try again."
+  },
+  "popupNoTab": {
+    "message": "Open a supported AI page to see detection."
+  },
+  "popupUnsupportedRoute": {
+    "message": "Shiki stays off on sign-in, consent, and other non-chat pages."
+  },
+  "popupPlanUnknownExplain": {
+    "message": "This provider doesn't show plan details on the page. Controls stay enabled; availability may be uncertain."
+  },
+  "popupPlanInferredExplain": {
+    "message": "“$1” is inferred from visible controls, not shown by the provider."
+  },
+  "popupAppearance": {
+    "message": "Appearance & composer"
+  },
+  "popupDiagnostics": {
+    "message": "Provider support & diagnostics"
+  },
+  "popupCacheNote": {
+    "message": "Cache: $1 hits · $2 misses · $3 invalidations"
+  },
+  "popupCacheAge": {
+    "message": "scanned $1 s ago"
   }
 }

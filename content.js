@@ -11,21 +11,47 @@
   const NATIVE_CONTROL_MASK_CLASS = "shiki-native-control-suppressed";
   const SYNC_INTERVAL_MS = 1500;
   const CAPABILITY_REFRESH_MS = 5 * 60 * 1000;
+  const ROUTE_WATCH_MS = 1500;
   const SKIN_ORIGIN = new URL(chrome.runtime.getURL("index.html")).origin;
   const ADAPTERS = globalThis.ShikiProviderAdapters || null;
   const EXTENSION_VERSION = chrome.runtime.getManifest().version;
   const CAPABILITY_SCHEMA_VERSION = ADAPTERS?.CAPABILITY_SCHEMA_VERSION || 1;
+  // Capability snapshots are per-browser-session performance hints, so they
+  // live in chrome.storage.session when available (cleared when Chrome exits;
+  // the background script grants content scripts access). storage.local is the
+  // fallback for older Chrome builds only.
+  const capabilityStorage = chrome.storage.session || chrome.storage.local;
+
+  // Routes on supported hosts where Shiki must not inject or scan: sign-in,
+  // consent, onboarding, legal, checkout, and share-view pages. The chat app
+  // itself stays fully supported.
+  const BLOCKED_ROUTE_PATTERN = /^\/(?:login|log-in|signin|sign-in|signup|sign-up|register|auth(?:orize)?|oauth|sso|magic-link|onboarding|welcome|consent|terms|tos|privacy|legal|policies|pricing|plans|upgrade|billing|checkout|payment|subscribe|careers|blog|press|about|help|support|docs|status)(?:\/|$)/i;
+
+  function isSupportedRoute(pathname = location.pathname) {
+    return !BLOCKED_ROUTE_PATTERN.test(String(pathname || "/"));
+  }
+
+  // Coarse route family used to key/invalidate capability caches: the first
+  // path segment groups "/", "/c/…", "/chat/…", "/search/…" style app areas.
+  function routeFamily(pathname = location.pathname) {
+    const segment = String(pathname || "/").split("/").filter(Boolean)[0] || "root";
+    return segment.toLowerCase();
+  }
+
+  // Development diagnostics for the capability cache (surfaced in the popup's
+  // diagnostics section; in-memory only, never persisted).
+  const cacheStats = { hits: 0, misses: 0, invalidations: 0, lastScanDurationMs: 0 };
 
   const PROVIDERS = {
     "chatgpt.com": {
       name: "ChatGPT",
-      defaultModel: { id: "gpt-5.5", label: "GPT-5.5" },
+      defaultModel: { id: "gpt-5.6-sol", label: "GPT-5.6 Sol" },
       conversationPatterns: ["/c/"],
       conversationSelectors: ['a[href*="/c/"]']
     },
     "chat.openai.com": {
       name: "ChatGPT",
-      defaultModel: { id: "gpt-5.5", label: "GPT-5.5" },
+      defaultModel: { id: "gpt-5.6-sol", label: "GPT-5.6 Sol" },
       conversationPatterns: ["/c/"],
       conversationSelectors: ['a[href*="/c/"]']
     },
@@ -43,19 +69,19 @@
     },
     "grok.com": {
       name: "Grok",
-      defaultModel: { id: "grok-4.5", label: "Grok 4.5" },
+      defaultModel: { id: "grok", label: "Grok" },
       conversationPatterns: ["/c/", "/chat/"],
       conversationSelectors: ['a[href*="/c/"]', 'a[href*="/chat/"]']
     },
     "chat.deepseek.com": {
       name: "DeepSeek",
-      defaultModel: { id: "deepseek-v4-flash", label: "DeepSeek V4 Flash" },
+      defaultModel: { id: "deepseek", label: "DeepSeek" },
       conversationPatterns: ["/a/chat/s/", "/chat/s/"],
       conversationSelectors: ['a[href*="/a/chat/s/"]', 'a[href*="/chat/s/"]']
     },
     "copilot.microsoft.com": {
       name: "Copilot",
-      defaultModel: { id: "copilot-smart", label: "Copilot Smart" },
+      defaultModel: { id: "copilot", label: "Copilot" },
       conversationPatterns: ["/chats/", "/chat/"],
       conversationSelectors: ['a[href*="/chats/"]', 'a[href*="/chat/"]']
     },
@@ -103,19 +129,19 @@
     },
     "chat.mistral.ai": {
       name: "Vibe",
-      defaultModel: { id: "vibe-chat", label: "Vibe Chat" },
+      defaultModel: { id: "vibe", label: "Vibe" },
       conversationPatterns: ["/chat/"],
       conversationSelectors: ['a[href*="/chat/"]']
     },
     "chat.qwen.ai": {
       name: "Qwen",
-      defaultModel: { id: "qwen3.6", label: "Qwen3.6" },
+      defaultModel: { id: "qwen3.7-plus", label: "Qwen3.7-Plus" },
       conversationPatterns: ["/c/", "/chat/"],
       conversationSelectors: ['a[href*="/c/"]', 'a[href*="/chat/"]']
     },
     "www.kimi.com": {
       name: "Kimi",
-      defaultModel: { id: "kimi-k2.6", label: "Kimi K2.6" },
+      defaultModel: { id: "kimi-k2.6", label: "K2.6" },
       conversationPatterns: ["/chat/", "/c/"],
       conversationSelectors: ['a[href*="/chat/"]', 'a[href*="/c/"]']
     }
@@ -191,10 +217,16 @@
     }
   }
 
+  // Stable conversation identity: canonical path with query/hash stripped, and
+  // provider-specific slug normalization (Perplexity retitles its slugs, which
+  // used to create one duplicate "Perplexity" row per title change).
   function normalizeId(href, index) {
     const url = absoluteHref(href);
-    const path = url ? new URL(url).pathname : "";
-    return path || `conversation-${index + 1}`;
+    if (!url) return `conversation-${index + 1}`;
+    if (ADAPTERS?.canonicalConversationId) {
+      return ADAPTERS.canonicalConversationId(provider().name, url) || `conversation-${index + 1}`;
+    }
+    return new URL(url).pathname || `conversation-${index + 1}`;
   }
 
   function titleFromDocument() {
@@ -219,14 +251,20 @@
 
     anchors.forEach((anchor, index) => {
       const href = absoluteHref(anchor.getAttribute("href"));
-      if (!href || seen.has(href) || !isConversationHref(href, config)) return;
+      if (!href || !isConversationHref(href, config)) return;
+
+      // De-duplicate by canonical conversation id, not raw href: the same
+      // thread can be linked with different query strings, hashes, or retitled
+      // slugs (Perplexity), which previously produced duplicate rows.
+      const id = normalizeId(href, index);
+      if (seen.has(id)) return;
 
       const title = cleanText(anchor.textContent) || titleFromDocument();
       if (!title || title.length < 2) return;
 
-      seen.add(href);
+      seen.add(id);
       conversations.push({
-        id: normalizeId(href, index),
+        id,
         href,
         title,
         label: title
@@ -235,7 +273,7 @@
 
     if (!conversations.length) {
       conversations.push({
-        id: "current",
+        id: normalizeId(location.href, 0) || "current",
         href: location.href,
         title: titleFromDocument(),
         label: "Tab 1"
@@ -251,6 +289,12 @@
   function extractActiveConversation(conversations) {
     const exact = conversations.find((conversation) => conversation.href === location.href);
     if (exact) return exact;
+
+    // Match by canonical id so query strings and retitled slugs still resolve
+    // to the already-listed row instead of a phantom duplicate.
+    const currentId = normalizeId(location.href, 0);
+    const idMatch = conversations.find((conversation) => conversation.id === currentId);
+    if (idMatch) return idMatch;
 
     const currentPath = location.pathname;
     const pathMatch = conversations.find((conversation) => {
@@ -283,7 +327,12 @@
       return ['button[aria-label*="mode picker" i]', 'button[aria-label*="currently" i]', '.logo-pill-label-container'];
     }
     if (host.includes("grok")) {
-      return ['button[aria-label*="model" i]', 'button[aria-label*="mode" i]', 'button[data-testid*="model" i]', 'button[data-testid*="mode" i]'];
+      return [
+        'button[aria-label*="model" i]:not([aria-label*="voice" i])',
+        'button[aria-label*="mode" i]:not([aria-label*="voice" i])',
+        'button[data-testid*="model" i]',
+        'button[data-testid*="mode" i]:not([data-testid*="voice" i])'
+      ];
     }
     if (host.includes("deepseek")) {
       return [
@@ -296,7 +345,12 @@
       ];
     }
     if (host.includes("perplexity")) {
-      return ['button[aria-label*="model" i]', 'button[aria-label*="mode" i]', 'button[data-testid*="model" i]', 'button[data-testid*="mode" i]'];
+      return [
+        'button[aria-label*="model" i]:not([aria-label*="voice" i])',
+        'button[aria-label*="mode" i]:not([aria-label*="voice" i])',
+        'button[data-testid*="model" i]',
+        'button[data-testid*="mode" i]:not([data-testid*="voice" i])'
+      ];
     }
     if (host.includes("poe")) {
       return ['button[aria-label*="bot" i]', 'button[aria-label*="model" i]', 'button[data-testid*="bot" i]', 'button[data-testid*="model" i]'];
@@ -304,8 +358,33 @@
     if (host.includes("character")) {
       return ['button[aria-label*="chat style" i]', 'button[aria-label*="model" i]', 'button[data-testid*="chat-style" i]', 'button[data-testid*="model" i]', '[class*="chat-style" i] button'];
     }
-    if (host.includes("copilot") || host.includes("meta.ai") || host.includes("mistral") || host.includes("qwen") || host.includes("kimi")) {
-      return ['button[aria-label*="model" i]', 'button[aria-label*="mode" i]', 'button[data-testid*="model" i]', 'button[data-testid*="mode" i]', '[class*="model" i] button', '[class*="mode" i] button'];
+    if (host.includes("kimi")) {
+      // Kimi's model chip is a plain Vue div (no ARIA, no testid); the
+      // semantic class name is the only stable hook (verified 2026-07-18,
+      // shows e.g. "K2.6").
+      return [
+        '[role="button"][aria-label*="model" i]:not([aria-label*="voice" i])',
+        'button[aria-label*="model" i]:not([aria-label*="voice" i])',
+        'button[data-testid*="model" i]',
+        '.chat-editor-action'
+      ];
+    }
+    if (host.includes("copilot") || host.includes("meta.ai") || host.includes("mistral") || host.includes("qwen")) {
+      // Voice/live controls also carry "mode" in their labels ("Voice Mode" on
+      // Vibe); they must never be treated as the model/mode picker. Custom
+      // comboboxes are often DIVs with button/combobox roles (Qwen's "Select
+      // Model" is one), so role-based selectors come before tag-based ones.
+      return [
+        '[role="button"][aria-label*="model" i]:not([aria-label*="voice" i])',
+        '[role="combobox"][aria-label*="model" i]',
+        '[aria-haspopup="listbox"][aria-label*="model" i]:not([aria-label*="voice" i])',
+        'button[aria-label*="model" i]:not([aria-label*="voice" i])',
+        'button[aria-label*="mode" i]:not([aria-label*="voice" i]):not([aria-label*="live" i])',
+        'button[data-testid*="model" i]',
+        'button[data-testid*="mode" i]:not([data-testid*="voice" i])',
+        '[class*="model" i] button:not([aria-label*="voice" i])',
+        '[class*="mode" i] button:not([aria-label*="voice" i])'
+      ];
     }
     // Pi is a single-assistant experience without a consumer model picker.
     return [];
@@ -374,6 +453,7 @@
           if (/^o\d+$/i.test(badge)) label = badge.toLowerCase();
           else if (/^gpt/i.test(badge)) label = "GPT-" + badge.replace(/^gpt[-\s]?/i, "");
           else label = "GPT-" + badge;
+          if (ADAPTERS?.resolveModelAlias) label = ADAPTERS.resolveModelAlias("ChatGPT", label);
           return { id: label.toLowerCase().replace(/[^a-z0-9.]+/g, "-"), label };
         }
         return config.defaultModel;
@@ -401,16 +481,12 @@
       }
     }
 
-    if (host.includes("deepseek")) {
-      const trigger = modelSelectors().map(safeQuery).find((el) => isElementVisible(el));
-      const text = trigger && cleanText(`${trigger.getAttribute("aria-label") || ""} ${trigger.textContent || ""}`);
-      if (/expert|v4[-\s]?pro/i.test(text || "")) return { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro" };
-      if (/instant|v4[-\s]?flash/i.test(text || "")) return { id: "deepseek-v4-flash", label: "DeepSeek V4 Flash" };
-    }
-
-    // Recognise current provider model names: GPT-x / o-series (ChatGPT),
-    // Opus/Sonnet/Haiku x.x (Claude), and "x.x Flash-Lite/Flash/Pro" (Gemini).
-    const modelPattern = /\b(GPT[-\s]?[\w.]+(?:\s+(?:Sol|Terra|Luna))?|o\d(?:[-\s]?\w+)?|Fable\s+[\w.]+|Opus\s+[\w.]+|Sonnet\s+[\w.]+|Haiku\s+[\w.]+|(?:Gemini\s+)?\d(?:\.\d)*\s+Flash(?:[-\s]Lite)?|(?:Gemini\s+)?\d(?:\.\d)*\s+Pro|Grok\s+\d(?:\.\d)*|DeepSeek[-\s]?V?\d(?:\.\d)*(?:[-\s](?:Pro|Flash))?|Sonar|Muse\s+Spark|Dynamic|PipSqueak|Prime|Braniac|Brainiac|Flash|Goro|Pawly|Qwen\d(?:\.\d)*(?:[-\s](?:Max|Plus|Flash|Thinking|Preview|\d+B|A\d+B))*|(?:Kimi\s+)?K\d(?:\.\d)*(?:[-\s](?:Instant|Thinking|Agent|Code))?|Vibe(?:\s+(?:Work|Code|Chat))?)\b/i;
+    // Recognise current provider model names: GPT-x / o-series / Instant x.x
+    // (ChatGPT), Fable/Opus/Sonnet/Haiku x.x (Claude), "x.x Flash-Lite/Flash/
+    // Pro" (Gemini), and third-party names on Perplexity. Mode names (Grok
+    // Fast/Auto/Expert/Heavy, DeepSeek Instant/Expert/Vision, Vibe Fast/Think/
+    // Research) are deliberately NOT model names and are read separately.
+    const modelPattern = /\b(GPT[-\s]?[\w.]+(?:\s+(?:Sol|Terra|Luna))?|Instant\s+\d(?:\.\d)+|o\d(?:[-\s]?\w+)?|Fable\s+[\w.]+|Opus\s+[\w.]+|Sonnet\s+[\w.]+|Haiku\s+[\w.]+|(?:Gemini\s+)?\d(?:\.\d)*\s+Flash(?:[-\s]Lite)?|(?:Gemini\s+)?\d(?:\.\d)*\s+Pro|Grok\s+\d(?:\.\d)*|DeepSeek[-\s]?V?\d(?:\.\d)*|Sonar(?:\s+\d(?:\.\d)*)?|GLM\s+\d(?:\.\d)*|Nemotron\s+\d(?:\s+Ultra)?|Muse\s+Spark|Dynamic|PipSqueak|Prime|Braniac|Brainiac|Flash|Goro|Pawly|Qwen\d(?:\.\d)*(?:[-\s](?:Max|Plus|Flash|Omni|Coder|VL|Preview|\d+B|A\d+B|\d{4}))*|(?:Kimi\s+)?K\d(?:\.\d)*(?:\s+Swarm)?)\b/i;
 
     // Read only from the host's model-switcher control, not arbitrary page text.
     for (const selector of modelSelectors()) {
@@ -430,9 +506,11 @@
     return config.defaultModel;
   }
 
-  // Read reasoning only from the closed provider picker. This avoids the old
-  // full-page text scan, which confused ordinary conversation words such as
-  // "high quality" for an active effort level.
+  // Read reasoning/mode only from the closed provider picker. This avoids the
+  // old full-page text scan, which confused ordinary conversation words such as
+  // "high quality" for an active effort level. Operating modes (Grok, DeepSeek,
+  // Vibe, Copilot) are recognized separately from reasoning levels but share
+  // the same collapsed control.
   function extractEffort() {
     if (!ADAPTERS) return null;
     const texts = [];
@@ -442,8 +520,11 @@
       const text = cleanText(`${el.getAttribute("aria-label") || ""} ${el.textContent || ""}`).slice(0, 180);
       if (text) texts.push(text);
     });
-    const labels = ADAPTERS.recognizeEfforts(provider().name, texts);
-    return labels.length ? { label: labels[0], level: normOption(labels[0]) } : null;
+    const providerName = provider().name;
+    const efforts = ADAPTERS.recognizeEfforts(providerName, texts);
+    if (efforts.length) return { label: efforts[0], level: normOption(efforts[0]) };
+    const modes = ADAPTERS.recognizeModes ? ADAPTERS.recognizeModes(providerName, texts) : [];
+    return modes.length ? { label: modes[0], level: normOption(modes[0]), kind: "mode" } : null;
   }
 
   // While the model is replying, each host swaps its send button for a "stop"
@@ -505,7 +586,20 @@
     if (host.includes("deepseek")) {
       return ['[data-message-author-role]', '[data-role="user"]', '[data-role="assistant"]', '[data-testid*="user-message" i]', '[data-testid*="assistant-message" i]'];
     }
-    if (host.includes("copilot") || host.includes("perplexity") || host.includes("meta.ai")
+    if (host.includes("perplexity")) {
+      // Perplexity renders question/answer pairs, not chat-role nodes. The
+      // generic role selectors matched nothing here, which left existing
+      // threads as a blank document in Shiki.
+      return [
+        '[data-testid="user-query"]',
+        'div[class*="group/query"]',
+        'h1[class*="query" i]',
+        'div[id^="markdown-content-"]',
+        '[data-testid="answer"]',
+        '[data-message-author-role]'
+      ];
+    }
+    if (host.includes("copilot") || host.includes("meta.ai")
       || host.includes("character") || host.includes("poe") || host === "pi.ai" || host === "hey.pi.ai"
       || host.includes("mistral") || host.includes("qwen") || host.includes("kimi")) {
       return ['[data-message-author-role]', '[data-role="user"]', '[data-role="assistant"]', '[data-testid*="user-message" i]', '[data-testid*="assistant-message" i]'];
@@ -572,9 +666,11 @@
     if (tag === "user-query") return "user";
     if (tag === "model-response") return "assistant";
 
-    const hint = (node.getAttribute && (node.getAttribute("data-testid") || node.getAttribute("class"))) || "";
-    if (/(^|[^a-z])(user|human)([^a-z]|$)/i.test(hint)) return "user";
-    if (/assistant|model|response|claude|gemini|bot/i.test(hint)) return "assistant";
+    const hint = (node.getAttribute && (
+      `${node.getAttribute("data-testid") || ""} ${node.getAttribute("id") || ""} ${node.getAttribute("class") || ""}`
+    )) || "";
+    if (/(^|[^a-z])(user|human|query|question)([^a-z]|$)/i.test(hint)) return "user";
+    if (/assistant|model|response|answer|markdown-content|claude|gemini|bot/i.test(hint)) return "assistant";
 
     // Fallback: turns alternate, conventionally starting with the user.
     return index % 2 === 0 ? "user" : "assistant";
@@ -1785,6 +1881,28 @@
       .filter(Boolean);
   }
 
+  // Some hosts (DeepSeek) render their mode picker and feature toggles as
+  // inline styled spans with hashed classes — no buttons, roles, or ARIA. Read
+  // short clickable text chips near the composer so those controls are still
+  // detected without opening any menu.
+  function inlineControlTexts() {
+    if (!location.hostname.includes("deepseek")) return [];
+    const texts = [];
+    try {
+      document.querySelectorAll("span, div").forEach((el) => {
+        if (texts.length >= 40 || !isElementVisible(el) || el.children.length > 2) return;
+        const text = cleanText(el.textContent || "");
+        if (!text || text.length > 24) return;
+        const clickable = getComputedStyle(el).cursor === "pointer"
+          || !!el.closest('[role="button"], button, [class*="btn" i]');
+        if (clickable) texts.push(text);
+      });
+    } catch {
+      /* selector drift */
+    }
+    return ADAPTERS ? ADAPTERS.unique(texts) : Array.from(new Set(texts));
+  }
+
   function dynamicSurfaceOptions(providerName) {
     if (providerName !== "Poe") return [];
     const disallowed = /^(?:search|explore|create|new chat|new bot|manage|settings|cancel|close|more|bots?|models?)$/i;
@@ -1808,14 +1926,23 @@
       provider: config.name,
       schemaVersion: CAPABILITY_SCHEMA_VERSION,
       extensionVersion: EXTENSION_VERSION,
+      routeFamily: routeFamily(),
       selectorKind: ADAPTERS?.PROVIDERS?.[config.name]?.selectorKind || "model",
       selectorLabel: ADAPTERS?.PROVIDERS?.[config.name]?.selectorLabel || "model",
       scanned: false,
-      modelSelector: false,
+      // A visible native control keeps the selector usable even before any
+      // option list is verified; an unknown plan never disables anything.
+      nativeControl: !!trigger,
+      optionsVerified: false,
+      modelSelector: !!trigger,
       effortSelector: false,
       models,
+      modes: [],
       efforts: [],
       toggles: [],
+      toggleStates: {},
+      modelBadges: {},
+      activeMode: "",
       voiceAvailable: !!findVoiceControl(),
       texts,
       plan: { label: "Detecting…", confidence: "low", source: "pending" },
@@ -1826,6 +1953,48 @@
     // or display name. Never send or persist it in Shiki's capability snapshot.
     delete capabilities.texts;
     return capabilities;
+  }
+
+  // Poll for a menu/portal surface to actually mount before reading options,
+  // instead of a single fixed delay: portals render asynchronously and at
+  // different speeds per host.
+  async function waitForSurface(maxMs = 900) {
+    const start = Date.now();
+    while (Date.now() - start < maxMs) {
+      if (capabilitySurfaceElements().length) {
+        await waitForDom(120); // let the mounted surface settle
+        return true;
+      }
+      await waitForDom(60);
+    }
+    return capabilitySurfaceElements().length > 0;
+  }
+
+  // Switch/radio rows with a machine-readable checked state. Text alone can't
+  // distinguish "Extended on" from "Extended off"; this reads the actual
+  // aria-checked / aria-pressed / data-state semantics.
+  function surfaceToggleEntries() {
+    const entries = [];
+    const seen = new Set();
+    const collect = (el) => {
+      if (!el || seen.has(el) || !isElementVisible(el)) return;
+      const state = el.getAttribute("aria-checked")
+        ?? el.getAttribute("aria-pressed")
+        ?? (el.getAttribute("data-state") === "checked" ? "true"
+          : el.getAttribute("data-state") === "unchecked" ? "false" : null);
+      if (state !== "true" && state !== "false") return;
+      const row = el.closest('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], label') || el;
+      const text = cleanText(`${row.getAttribute("aria-label") || ""} ${el.getAttribute("aria-label") || ""} ${row.textContent || ""}`).slice(0, 200);
+      if (!text) return;
+      seen.add(el);
+      entries.push({ text, checked: state === "true" });
+    };
+    try {
+      document.querySelectorAll('[role="switch"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="radio"], [aria-checked], button[aria-pressed]').forEach(collect);
+    } catch {
+      /* selector drift */
+    }
+    return entries;
   }
 
   function waitForDom(ms) {
@@ -1861,12 +2030,16 @@
 
   async function discoverCapabilities(force = false) {
     if (capabilityScanPromise) return capabilityScanPromise;
+    if (!isSupportedRoute()) return detectedCapabilities || baseCapabilities();
     if (!force && detectedCapabilities && Date.now() - lastCapabilityScan < CAPABILITY_REFRESH_MS) {
+      cacheStats.hits += 1;
       return detectedCapabilities;
     }
+    cacheStats.misses += 1;
     if (detectGenerating()) return detectedCapabilities || baseCapabilities();
 
     concealNativeControls();
+    const scanStartedAt = Date.now();
     capabilityScanPromise = (async () => {
       const config = provider();
       const current = extractModel();
@@ -1874,15 +2047,36 @@
       const accountTexts = capabilityHintTexts();
       const texts = [...accountTexts];
       const dynamicOptions = [];
+      const toggleEntries = [];
 
       const captureSurface = () => {
         texts.push(...surfaceTexts());
         dynamicOptions.push(...dynamicSurfaceOptions(config.name));
+        toggleEntries.push(...surfaceToggleEntries());
+      };
+
+      // Toggles rendered outside menus (e.g. a DeepThink pill in the composer)
+      // carry state even before any menu is opened, and inline chip controls
+      // (DeepSeek's Instant/Expert/Vision) never appear in a menu at all.
+      toggleEntries.push(...surfaceToggleEntries());
+      texts.push(...inlineControlTexts());
+
+      // Hosts disagree on what opens their picker: Gemini's Material button
+      // needs a real click, while ChatGPT's Radix pill ignores synthetic
+      // click() and only opens on pointer events. Try click first, then fall
+      // back to the pointer/hover family. (This mismatch is why earlier
+      // releases saw "no options" on ChatGPT and disabled the selector.)
+      const openTrigger = async () => {
+        trigger.click();
+        if (await waitForSurface(500)) return true;
+        hoverOpen(trigger);
+        return waitForSurface(500);
       };
 
       if (trigger) {
-        trigger.click();
-        await waitForDom(280);
+        // Menus render into portals asynchronously; wait for the surface to
+        // mount rather than sampling at a fixed delay.
+        await openTrigger();
         captureSurface();
         // Promotional/entitlement rows can arrive one render after the core
         // options (Claude's temporary Fable row is a current example). Capture
@@ -1896,8 +2090,7 @@
         // instead of keeping stale row references. No leaf is selected.
         const exploreSubmenu = async (kind) => {
           await closeCapabilitySurface(trigger);
-          trigger.click();
-          await waitForDom(220);
+          await openTrigger();
           const row = capabilitySurfaceElements().find((el) => {
             const text = cleanText(el.textContent || el.getAttribute("aria-label") || "");
             if (kind === "models") {
@@ -1923,36 +2116,52 @@
         await closeCapabilitySurface(trigger);
       }
 
-      let models = ADAPTERS
-        ? ADAPTERS.sanitizeModelLabels(config.name, ADAPTERS.unique([current?.label, ...ADAPTERS.recognizeModels(config.name, texts), ...dynamicOptions]))
+      const modelDetails = ADAPTERS?.recognizeModelDetails
+        ? ADAPTERS.recognizeModelDetails(config.name, texts)
+        : [];
+      const modelBadges = {};
+      modelDetails.forEach((detail) => {
+        if (detail.badges && detail.badges.length) modelBadges[detail.label] = detail.badges;
+      });
+      const models = ADAPTERS
+        ? ADAPTERS.sanitizeModelLabels(config.name, ADAPTERS.unique([current?.label, ...modelDetails.map((detail) => detail.label), ...dynamicOptions]))
         : [current?.label].filter(Boolean);
-      let efforts = ADAPTERS ? ADAPTERS.recognizeEfforts(config.name, texts) : [];
+      const efforts = ADAPTERS ? ADAPTERS.recognizeEfforts(config.name, texts) : [];
+      const modes = ADAPTERS?.recognizeModes ? ADAPTERS.recognizeModes(config.name, texts) : [];
       const toggles = ADAPTERS ? ADAPTERS.recognizeToggles(config.name, texts) : [];
-      if (config.name === "DeepSeek") {
-        if (efforts.includes("Instant")) models = ADAPTERS.unique([...models, "DeepSeek V4 Flash"]);
-        if (efforts.includes("Expert")) models = ADAPTERS.unique([...models, "DeepSeek V4 Pro"]);
-        efforts = efforts.filter((effort) => effort !== "Instant" && effort !== "Expert");
-      }
-      // A visible trigger alone is not enough: free tiers can expose a popup-like
-      // status/upgrade pill. Require choices that the scan actually observed.
-      const modelSelector = !!(trigger && (
-        models.length > 1
-        || efforts.length > 0
-        || toggles.length > 0
-      ));
+      const toggleStates = ADAPTERS?.recognizeToggleStates
+        ? ADAPTERS.recognizeToggleStates(config.name, toggleEntries)
+        : {};
+      // The currently selected operating mode, read from checked-state rows
+      // rather than visible text ordering.
+      const checkedTexts = toggleEntries.filter((entry) => entry.checked).map((entry) => entry.text);
+      const activeModes = ADAPTERS?.recognizeModes ? ADAPTERS.recognizeModes(config.name, checkedTexts) : [];
+
+      // The scan verified real choices (not just a trigger button).
+      const optionsVerified = models.length > 1 || modes.length > 0 || efforts.length > 0 || toggles.length > 0;
       const inferenceTexts = ADAPTERS ? ADAPTERS.unique(texts).slice(0, 80) : texts.slice(0, 80);
       const capabilities = {
         provider: config.name,
         schemaVersion: CAPABILITY_SCHEMA_VERSION,
         extensionVersion: EXTENSION_VERSION,
+        routeFamily: routeFamily(),
         selectorKind: ADAPTERS?.PROVIDERS?.[config.name]?.selectorKind || "model",
         selectorLabel: ADAPTERS?.PROVIDERS?.[config.name]?.selectorLabel || "model",
         scanned: true,
-        modelSelector,
-        effortSelector: efforts.length > 0 || toggles.length > 0,
+        nativeControl: !!trigger,
+        optionsVerified,
+        // Presence of the native control is what keeps the selector enabled;
+        // an unverified option list only downgrades availability to
+        // "uncertain" (see ShikiProviderAdapters.availabilityFor).
+        modelSelector: !!trigger,
+        effortSelector: efforts.length > 0 || toggles.length > 0 || modes.length > 0,
         models,
+        modes,
         efforts,
         toggles,
+        toggleStates,
+        modelBadges,
+        activeMode: activeModes[0] || "",
         voiceAvailable: !!findVoiceControl(),
         updatedAt: Date.now()
       };
@@ -1969,12 +2178,13 @@
 
       detectedCapabilities = capabilities;
       lastCapabilityScan = capabilities.updatedAt;
-      chrome.storage.local.get({ [CAPABILITIES_KEY]: {} }, (result) => {
+      cacheStats.lastScanDurationMs = Date.now() - scanStartedAt;
+      capabilityStorage.get({ [CAPABILITIES_KEY]: {} }, (result) => {
         const all = result[CAPABILITIES_KEY] && typeof result[CAPABILITIES_KEY] === "object"
           ? { ...result[CAPABILITIES_KEY] }
           : {};
         all[config.name] = capabilities;
-        chrome.storage.local.set({ [CAPABILITIES_KEY]: all });
+        capabilityStorage.set({ [CAPABILITIES_KEY]: all });
       });
       postState();
       return capabilities;
@@ -2157,7 +2367,7 @@
     voicePassthrough = false;
     chrome.storage.local.set({ [STORAGE_KEY]: enabled });
 
-    if (enabled) {
+    if (enabled && isSupportedRoute()) {
       ensureFrame();
       startSync();
     } else {
@@ -2317,7 +2527,7 @@
       if (!anchorHref) return false;
       if (href && anchorHref === href) return true;
       try {
-        return new URL(anchorHref).pathname === conversationId;
+        return normalizeId(anchorHref, -1) === conversationId;
       } catch {
         return false;
       }
@@ -2671,7 +2881,7 @@
       // Safety net: if the SPA didn't honor the synthetic click, fall back to a
       // real navigation so clicking a chat never silently does nothing.
       window.setTimeout(() => {
-        if (location.pathname !== conversationId && location.href !== match.href) {
+        if (normalizeId(location.href, -1) !== conversationId && location.href !== match.href) {
           location.assign(match.href);
         }
       }, 900);
@@ -2889,6 +3099,10 @@
       tries += 1;
       if (tries > 14) {
         settleNativeControlInteraction(trigger);
+        // The advertised option was not in the live menu — the cached option
+        // list is wrong, so force the next scan to re-read the page.
+        lastCapabilityScan = 0;
+        cacheStats.invalidations += 1;
         notifySkin("selection-result", { control: "model", ok: false, reason: "option-not-found", label });
         window.setTimeout(postState, 300);
         return;
@@ -2936,12 +3150,25 @@
       postState();
       return;
     }
-    if (location.hostname.includes("deepseek") && /deepthink|thinking/i.test(label)) {
-      const target = Array.from(document.querySelectorAll("button, [role=button], [role=switch]")).find((el) => {
+    if (location.hostname.includes("deepseek")) {
+      // DeepSeek's mode chips (Instant/Expert/Vision) and toggles (DeepThink/
+      // Search) are inline styled spans, not menu options: click them by text.
+      const wanted = normOption(label);
+      const isToggleLabel = /deepthink|thinking|search/i.test(label);
+      const target = Array.from(document.querySelectorAll('button, [role=button], [role=switch], span, div')).find((el) => {
+        if (!isElementVisible(el) || el.children.length > 2) return false;
         const text = cleanText(`${el.getAttribute("aria-label") || ""} ${el.textContent || ""}`);
-        return /deepthink|thinking mode/i.test(text) && isElementVisible(el);
+        if (!text || text.length > 24 || normOption(text) !== wanted) return false;
+        return getComputedStyle(el).cursor === "pointer" || !!el.closest('[role="button"], button');
       });
-      if (target) {
+      if (target && !isToggleLabel) {
+        target.click();
+        notifySkin("selection-result", { control: "effort", ok: true, label });
+        window.setTimeout(() => discoverCapabilities(true), 450);
+        window.setTimeout(postState, 250);
+        return;
+      }
+      if (target && isToggleLabel) {
         const current = target.getAttribute("aria-checked") === "true"
           || target.getAttribute("aria-pressed") === "true"
           || target.classList.contains("active");
@@ -2985,14 +3212,19 @@
       tries += 1;
       if (tries > 16) {
         settleNativeControlInteraction(trigger);
+        lastCapabilityScan = 0;
+        cacheStats.invalidations += 1;
         notifySkin("selection-result", { control: "effort", ok: false, reason: "option-not-found", label });
         window.setTimeout(postState, 250);
         return;
       }
 
       if (!capabilitySurfaceElements().length) {
+        // Alternate activation styles: some pickers only open on a real click,
+        // others (ChatGPT's Radix pill) only on pointer events.
         if (!clickedTrigger) trigger.click();
-        clickedTrigger = false;
+        else hoverOpen(trigger);
+        clickedTrigger = !clickedTrigger;
         window.setTimeout(attempt, 160);
         return;
       }
@@ -3098,46 +3330,95 @@
     }
 
     if (message?.type === "SHIKI_GET_STATE") {
-      sendResponse({ enabled, page: stateFromPage() });
+      sendResponse({ enabled, page: stateFromPage(), diagnostics: shikiDiagnostics() });
     }
 
     if (message?.type === "SHIKI_SYNC") {
       const page = stateFromPage();
       postState(true, page);
-      sendResponse({ enabled, page });
+      sendResponse({ enabled, page, diagnostics: shikiDiagnostics() });
     }
 
     if (message?.type === "SHIKI_REFRESH_CAPABILITIES") {
-      discoverCapabilities(true).then((capabilities) => sendResponse({ enabled, capabilities }));
+      if (!isSupportedRoute()) {
+        sendResponse({ enabled, capabilities: null, diagnostics: shikiDiagnostics() });
+        return undefined;
+      }
+      discoverCapabilities(true).then((capabilities) =>
+        sendResponse({ enabled, capabilities, page: stateFromPage(), diagnostics: shikiDiagnostics() }));
       return true;
     }
   });
 
-  chrome.storage.local.get({ [STORAGE_KEY]: true, [PROFILE_KEY]: "", [RICH_KEY]: true, [IMAGE_CONTROL_KEY]: "composer", [CAPABILITIES_KEY]: {} }, (result) => {
+  // Development/diagnostic detail for the popup: cache behavior, route support,
+  // and scan timing. In-memory only.
+  function shikiDiagnostics() {
+    return {
+      routeSupported: isSupportedRoute(),
+      routeFamily: routeFamily(),
+      capabilityAgeMs: lastCapabilityScan ? Date.now() - lastCapabilityScan : null,
+      capabilityTtlMs: CAPABILITY_REFRESH_MS,
+      cache: { ...cacheStats }
+    };
+  }
+
+  // Re-evaluate SPA navigations: apply the route allowlist and invalidate the
+  // capability cache when the app area (route family) changes.
+  let lastWatchedHref = location.href;
+  let lastWatchedFamily = routeFamily();
+  window.setInterval(() => {
+    if (location.href === lastWatchedHref) return;
+    lastWatchedHref = location.href;
+    const family = routeFamily();
+    if (family !== lastWatchedFamily) {
+      lastWatchedFamily = family;
+      lastCapabilityScan = 0;
+      cacheStats.invalidations += 1;
+    }
+    const supported = isSupportedRoute();
+    if (enabled && supported && !document.getElementById(FRAME_ID)) {
+      ensureFrame();
+      startSync();
+      window.setTimeout(() => discoverCapabilities(false), 700);
+    } else if (!supported && frame && !frame.hidden) {
+      hideFrame();
+      stopSync();
+    }
+  }, ROUTE_WATCH_MS);
+
+  chrome.storage.local.get({ [STORAGE_KEY]: true, [PROFILE_KEY]: "", [RICH_KEY]: true, [IMAGE_CONTROL_KEY]: "composer" }, (result) => {
     enabled = Boolean(result[STORAGE_KEY]);
     profileImage = result[PROFILE_KEY] || "";
     richFormatting = result[RICH_KEY] !== false;
     imageControl = result[IMAGE_CONTROL_KEY] === "insert" || result[IMAGE_CONTROL_KEY] === "toolbar"
       ? "insert"
       : "composer";
-    const providerName = provider().name;
-    const saved = result[CAPABILITIES_KEY] && result[CAPABILITIES_KEY][providerName];
-    const sanitized = ADAPTERS?.sanitizeCapabilitySnapshot
-      ? ADAPTERS.sanitizeCapabilitySnapshot(providerName, saved, EXTENSION_VERSION)
-      : null;
-    if (sanitized) {
-      detectedCapabilities = sanitized;
-      lastCapabilityScan = Number(sanitized.updatedAt) || 0;
-    } else if (saved) {
-      const all = { ...(result[CAPABILITIES_KEY] || {}) };
-      delete all[providerName];
-      chrome.storage.local.set({ [CAPABILITIES_KEY]: all });
-    }
-    if (enabled) {
-      ensureFrame();
-      startSync();
-      window.setTimeout(() => discoverCapabilities(false), 900);
-    }
+    // Stale-while-revalidate: render immediately from the session-scoped cache,
+    // then verify against the live page shortly after. Snapshots from another
+    // schema, release, or app area are used for first paint but re-scanned.
+    capabilityStorage.get({ [CAPABILITIES_KEY]: {} }, (cached) => {
+      const providerName = provider().name;
+      const saved = cached[CAPABILITIES_KEY] && cached[CAPABILITIES_KEY][providerName];
+      const sanitized = ADAPTERS?.sanitizeCapabilitySnapshot
+        ? ADAPTERS.sanitizeCapabilitySnapshot(providerName, saved, EXTENSION_VERSION)
+        : null;
+      if (sanitized) {
+        detectedCapabilities = sanitized;
+        lastCapabilityScan = sanitized.routeFamily === routeFamily()
+          ? Number(sanitized.updatedAt) || 0
+          : 0; // different app area — usable for paint, but revalidate now
+        if (!lastCapabilityScan) cacheStats.invalidations += 1;
+      } else if (saved) {
+        const all = { ...(cached[CAPABILITIES_KEY] || {}) };
+        delete all[providerName];
+        capabilityStorage.set({ [CAPABILITIES_KEY]: all });
+      }
+      if (enabled && isSupportedRoute()) {
+        ensureFrame();
+        startSync();
+        window.setTimeout(() => discoverCapabilities(false), 900);
+      }
+    });
   });
 
   // Reconcile enabled-state and profile picture across tabs and popup changes.

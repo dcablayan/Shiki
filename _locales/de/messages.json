@@ -253,5 +253,89 @@
   },
   "voiceUnavailable": {
     "message": "Der Sprachmodus ist für dieses Konto nicht verfügbar."
+  },
+  "popupBrand": {
+    "message": "Shiki"
+  },
+  "popupNoProvider": {
+    "message": "Kein KI-Tab"
+  },
+  "popupDetection": {
+    "message": "Erkennung"
+  },
+  "popupProvider": {
+    "message": "Anbieter"
+  },
+  "popupPlan": {
+    "message": "Tarif"
+  },
+  "popupModel": {
+    "message": "Modell"
+  },
+  "popupMode": {
+    "message": "Modus"
+  },
+  "popupControls": {
+    "message": "Native Steuerelemente"
+  },
+  "popupControlsFound": {
+    "message": "Gefunden"
+  },
+  "popupControlsUncertain": {
+    "message": "Gefunden — Optionen nicht verifiziert"
+  },
+  "popupControlsNotFound": {
+    "message": "Auf dieser Seite nicht angezeigt"
+  },
+  "popupControlsUnknown": {
+    "message": "Noch nicht geprüft"
+  },
+  "popupFreshLive": {
+    "message": "Live"
+  },
+  "popupFreshStale": {
+    "message": "Veraltet — wird neu gescannt"
+  },
+  "popupFreshDetecting": {
+    "message": "Erkennung läuft…"
+  },
+  "popupFreshUnsupported": {
+    "message": "Hier nicht unterstützt"
+  },
+  "popupRescan": {
+    "message": "Neu scannen"
+  },
+  "popupScanning": {
+    "message": "Seite wird gescannt…"
+  },
+  "popupScanDone": {
+    "message": "Erkennung aktualisiert."
+  },
+  "popupScanFailed": {
+    "message": "Diese Seite ist nicht erreichbar. Öffne einen unterstützten KI-Chat und versuche es erneut."
+  },
+  "popupNoTab": {
+    "message": "Öffne eine unterstützte KI-Seite, um die Erkennung zu sehen."
+  },
+  "popupUnsupportedRoute": {
+    "message": "Shiki bleibt auf Anmelde-, Einwilligungs- und anderen Nicht-Chat-Seiten deaktiviert."
+  },
+  "popupPlanUnknownExplain": {
+    "message": "Dieser Anbieter zeigt keine Tarifdetails auf der Seite. Die Steuerelemente bleiben aktiv; die Verfügbarkeit kann unsicher sein."
+  },
+  "popupPlanInferredExplain": {
+    "message": "„$1“ wird aus sichtbaren Steuerelementen abgeleitet und nicht vom Anbieter angezeigt."
+  },
+  "popupAppearance": {
+    "message": "Darstellung & Eingabe"
+  },
+  "popupDiagnostics": {
+    "message": "Anbieter-Unterstützung & Diagnose"
+  },
+  "popupCacheNote": {
+    "message": "Cache: $1 Treffer · $2 Fehlschläge · $3 Invalidierungen"
+  },
+  "popupCacheAge": {
+    "message": "vor $1 s gescannt"
   }
 }
