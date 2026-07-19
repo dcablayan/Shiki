@@ -87,14 +87,14 @@ Remaining visual review item: `icons/` should still be reviewed against the bran
 
 - Public version: `1.3.0`.
 - Public distribution: Chrome Web Store now; Safari coming soon.
-- Next candidate: `1.6.0`.
-- Candidate upload package: `dist/shiki-chrome-webstore-v1.6.0.zip`.
-- Candidate size: 67,405 bytes.
-- Candidate SHA-256: `2b674d718c9fa2eb0e52cb220fb5d8007a5d92b23141582193973258ce3c0e66`.
-- Candidate focus: release-scoped capability discovery, exact current-model
-  validation, selector-type-aware controls, corrected consumer plan inference,
-  14-provider support, nine native interface locales, and provider-native
-  voice/live launch.
-- Launch gate: the available ChatGPT, Gemini, and Claude accounts passed the
-  signed-in selector smoke test. The other provider adapters remain automated-
-  test-only until matching signed-in accounts are available.
+- Next candidate: `1.7.0`.
+- Candidate upload package: `dist/shiki-chrome-webstore-v1.7.0.zip`.
+- Candidate size: 84,249 bytes.
+- Candidate SHA-256: `1c9a6ff0195702a3bdad4b43a171fdde811234830997a4a66dc501f6ede11ded`.
+- Candidate focus: live-verified model, mode, effort, toggle, and product-surface
+  discovery; nested and role-less selector support; stale-cache rejection;
+  14-provider support; and nine native interface locales.
+- Launch gate: ChatGPT, Claude, Gemini, Grok, DeepSeek, Perplexity, Vibe, Qwen,
+  and Kimi passed signed-in or active-session selector audits. Copilot, Meta AI,
+  Character.AI, and Poe safely disable unverified selectors while signed out;
+  Pi remains a single-assistant surface by design.

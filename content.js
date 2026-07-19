@@ -48,6 +48,7 @@
   // backoff instead of caching a false "unavailable" for the whole TTL.
   const PAGE_START = Date.now();
   let earlyScanRetries = 0;
+  let routeHydrationStartedAt = PAGE_START;
 
   const PROVIDERS = {
     "chatgpt.com": {
@@ -172,6 +173,7 @@
   let detectedCapabilities = null;
   let capabilityScanPromise = null;
   let lastCapabilityScan = 0;
+  let capabilityErrorRetries = 0;
   let lastPostedState = null;
   let nativeControlMaskDepth = 0;
 
@@ -214,6 +216,12 @@
       .replace(/\s+/g, " ")
       .replace(/\b(new chat|delete|archive|share|more|options)\b/gi, "")
       .trim();
+  }
+
+  // Menu navigation words are meaningful capability evidence (notably Claude's
+  // "More models"). Keep them intact while normalizing only whitespace.
+  function surfaceOptionText(value) {
+    return String(value || "").replace(/\s+/g, " ").trim();
   }
 
   function absoluteHref(href) {
@@ -373,10 +381,21 @@
         '[role="button"][aria-label*="model" i]:not([aria-label*="voice" i])',
         'button[aria-label*="model" i]:not([aria-label*="voice" i])',
         'button[data-testid*="model" i]',
+        '.current-model',
         '.chat-editor-action'
       ];
     }
-    if (host.includes("copilot") || host.includes("meta.ai") || host.includes("mistral") || host.includes("qwen")) {
+    if (host.includes("mistral")) {
+      // Vibe's current Fast/Think/Research trigger has no aria-label or model/
+      // mode class. Its composer-row ancestor is the stable discriminator from
+      // settings and voice menus elsewhere on the page.
+      return [
+        '[class*="chat-input-row"] button[aria-haspopup="menu"]:not([aria-label*="voice" i])',
+        'button[aria-label*="mode" i]:not([aria-label*="voice" i]):not([aria-label*="live" i])',
+        'button[data-testid*="mode" i]:not([data-testid*="voice" i])'
+      ];
+    }
+    if (host.includes("copilot") || host.includes("meta.ai") || host.includes("qwen")) {
       // Voice/live controls also carry "mode" in their labels ("Voice Mode" on
       // Vibe); they must never be treated as the model/mode picker. Custom
       // comboboxes are often DIVs with button/combobox roles (Qwen's "Select
@@ -402,7 +421,23 @@
   // nested row before selecting a leaf, avoiding the old broad "thinking" click
   // that could flip a toggle instead of selecting an effort.
   function effortSelectors() {
+    const host = location.hostname;
+    if (host.includes("qwen")) {
+      // "Select Mode" opens Qwen's tools menu. The reasoning effort is a
+      // separate Ant combobox whose visible label contains the active value.
+      return ['.qwen-select-thinking-label', 'input[role="combobox"][aria-label="Thinking"]'];
+    }
+    if (host.includes("perplexity")) {
+      // Search workflows live in a second composer menu, separate from Model.
+      return ['button[aria-haspopup="menu"][aria-pressed]'];
+    }
     return modelSelectors();
+  }
+
+  function inlinePrimaryControl() {
+    if (!location.hostname.includes("deepseek")) return null;
+    return Array.from(document.querySelectorAll('[role="radio"][data-model-type], [role="radio"][aria-checked]'))
+      .find((el) => isElementVisible(el)) || null;
   }
 
   function voiceSelectors() {
@@ -527,6 +562,12 @@
       const text = cleanText(`${el.getAttribute("aria-label") || ""} ${el.textContent || ""}`).slice(0, 180);
       if (text) texts.push(text);
     });
+    if (location.hostname.includes("deepseek")) {
+      document.querySelectorAll('[role="radio"][aria-checked="true"]').forEach((el) => {
+        const text = cleanText(el.textContent || "").slice(0, 80);
+        if (text) texts.unshift(text);
+      });
+    }
     const providerName = provider().name;
     const efforts = ADAPTERS.recognizeEfforts(providerName, texts);
     if (efforts.length) return { label: efforts[0], level: normOption(efforts[0]) };
@@ -1841,7 +1882,15 @@
       '[data-radix-popper-content-wrapper]',
       '[data-base-ui-portal]',
       '[data-side][data-align]',
-      '.cdk-overlay-pane'
+      '.cdk-overlay-pane',
+      '.ant-dropdown',
+      '.ant-select-dropdown',
+      // Kimi's current Vue/Naive UI picker is a custom popup with no menu,
+      // listbox, option, or dialog roles. Keep these exact provider-owned
+      // content classes in the same bounded-popup path as semantic menus so
+      // visible K3/K3 Swarm rows are captured without scanning page copy.
+      '.n-popover__content.models-popover',
+      '.n-popover__content.effort-popover'
     ];
     const scanRoot = (root) => {
       if (!root || !isElementVisible(root)) return;
@@ -1882,9 +1931,65 @@
     return elements;
   }
 
+  // Popup containers that indicate an actually-open menu. Persistent page
+  // controls (ChatGPT's always-visible Chat/Work radios, composer switches)
+  // match the broad role selectors above but must never count as an open
+  // menu: they made open-detection report "menu mounted" while the real menu
+  // was still closed, which broke both scanning and switching on ChatGPT.
+  const MENU_CONTAINER_SELECTOR = '[role="menu"], [role="listbox"], [role="dialog"], [popover], [data-radix-popper-content-wrapper], [data-base-ui-portal], .cdk-overlay-pane, [data-side][data-align], .ant-dropdown, .ant-select-dropdown, .n-popover__content.models-popover, .n-popover__content.effort-popover';
+  const MENU_ITEM_ROLE_PATTERN = /^(?:menuitem|menuitemradio|menuitemcheckbox|option)$/i;
+
+  function dialogContainsCapabilityOptions(dialog) {
+    if (!dialog || dialog.getAttribute("role") !== "dialog") return true;
+    const heading = dialog.querySelector('[aria-label], h1, h2, h3, [role="heading"]');
+    const name = cleanText(`${dialog.getAttribute("aria-label") || ""} ${heading?.textContent || ""}`).slice(0, 240);
+    // Persistent consent/auth prompts can coexist with the composer. They are
+    // not evidence that clicking a model control opened a capability surface.
+    if (/\b(?:cookie policy|cookie preferences|privacy choices|consent preferences)\b|^(?:sign|log)\s+in\b|^create (?:an )?account\b/i.test(name)) {
+      return false;
+    }
+    const text = cleanText(`${name} ${dialog.innerText || dialog.textContent || ""}`).slice(0, 2400);
+    if (ADAPTERS?.capabilityEvidenceForText) {
+      return ADAPTERS.capabilityEvidenceForText(provider().name, text);
+    }
+    return /\b(?:models?|bots?|chat styles?|thinking effort|reasoning)\b/i.test(text);
+  }
+
+  function isMenuSurfaceElement(el) {
+    if (!el || el.nodeType !== 1) return false;
+    try {
+      const container = el.closest(MENU_CONTAINER_SELECTOR);
+      if (container) {
+        if (container.getAttribute("role") === "dialog" && !dialogContainsCapabilityOptions(container)) return false;
+        return true;
+      }
+      if (!MENU_ITEM_ROLE_PATTERN.test(el.getAttribute("role") || "")) return false;
+      // A few custom menus put the item role on the floating row without a
+      // semantic container. Accept it only inside a bounded floating ancestor;
+      // persistent sidebar menuitems must not make a closed picker look open.
+      let ancestor = el;
+      for (let depth = 0; ancestor && depth < 6; depth += 1, ancestor = ancestor.parentElement) {
+        const style = window.getComputedStyle(ancestor);
+        const rect = ancestor.getBoundingClientRect();
+        if (/^(?:absolute|fixed)$/.test(style.position)
+          && rect.width > 60 && rect.height > 24
+          && rect.width < window.innerWidth * 0.9 && rect.height < window.innerHeight * 0.95) return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
+  // Only elements belonging to an open popup — used for open-detection,
+  // option matching, and menu settling.
+  function menuSurfaceElements() {
+    return capabilitySurfaceElements().filter(isMenuSurfaceElement);
+  }
+
   function surfaceTexts() {
-    return capabilitySurfaceElements()
-      .map((el) => cleanText(`${el.getAttribute("aria-label") || ""} ${el.textContent || ""}`).slice(0, 220))
+    return menuSurfaceElements()
+      .map((el) => surfaceOptionText(`${el.getAttribute("aria-label") || ""} ${el.textContent || ""}`).slice(0, 220))
       .filter(Boolean);
   }
 
@@ -1913,11 +2018,11 @@
   function dynamicSurfaceOptions(providerName) {
     if (providerName !== "Poe") return [];
     const disallowed = /^(?:search|explore|create|new chat|new bot|manage|settings|cancel|close|more|bots?|models?)$/i;
-    const labels = capabilitySurfaceElements()
+    const labels = menuSurfaceElements()
       .filter((el) => /^(?:option|menuitem|menuitemradio)$/i.test(el.getAttribute("role") || ""))
       .map((el) => {
         const raw = el.getAttribute("aria-label") || el.innerText || el.textContent || "";
-        return raw.split(/\r?\n/).map(cleanText).find(Boolean) || "";
+        return raw.split(/\r?\n/).map(surfaceOptionText).find(Boolean) || "";
       })
       .filter((label) => label.length > 1 && label.length <= 80 && !disallowed.test(label));
     return ADAPTERS ? ADAPTERS.unique(labels) : Array.from(new Set(labels));
@@ -1927,6 +2032,8 @@
     const config = provider();
     const current = extractModel();
     const trigger = modelSelectors().map(safeQuery).find((el) => isElementVisible(el));
+    const secondaryTrigger = effortSelectors().map(safeQuery).find((el) => isElementVisible(el));
+    const nativePrimary = !!trigger || !!inlinePrimaryControl();
     const texts = capabilityHintTexts();
     const models = current?.label ? [current.label] : [];
     const capabilities = {
@@ -1939,10 +2046,16 @@
       scanned: false,
       // A visible native control keeps the selector usable even before any
       // option list is verified; an unknown plan never disables anything.
-      nativeControl: !!trigger,
+      nativeControl: nativePrimary,
+      modelsVerified: false,
+      modesVerified: false,
+      effortsVerified: false,
+      togglesVerified: false,
+      surfacesVerified: false,
+      primaryOptionsVerified: false,
       optionsVerified: false,
-      modelSelector: !!trigger,
-      effortSelector: false,
+      modelSelector: nativePrimary,
+      effortSelector: !!secondaryTrigger || !!inlinePrimaryControl(),
       models,
       modes: [],
       efforts: [],
@@ -1957,7 +2070,7 @@
       plan: { label: "Detecting…", confidence: "low", source: "pending" },
       updatedAt: Date.now()
     };
-    if (!trigger && ADAPTERS) capabilities.plan = ADAPTERS.inferPlan(config.name, capabilities);
+    if (!nativePrimary && ADAPTERS) capabilities.plan = ADAPTERS.inferPlan(config.name, capabilities);
     // Raw menu/account text is needed only for inference and may contain an email
     // or display name. Never send or persist it in Shiki's capability snapshot.
     delete capabilities.texts;
@@ -1967,16 +2080,77 @@
   // Poll for a menu/portal surface to actually mount before reading options,
   // instead of a single fixed delay: portals render asynchronously and at
   // different speeds per host.
-  async function waitForSurface(maxMs = 900) {
+  async function waitForSurface(maxMs = 900, baseline = null) {
+    const changedFromBaseline = () => {
+      const current = menuSurfaceElements();
+      if (!baseline) return current.length > 0;
+      const currentSet = new Set(current);
+      if (current.some((el) => !baseline.elements.has(el))) return true;
+      if (Array.from(baseline.elements).some((el) => !currentSet.has(el))) baseline.sawRemoval = true;
+      // If a menu was already open, clicking its trigger closes it; reopening
+      // may reuse the exact same DOM nodes. A witnessed removal followed by a
+      // reappearance is therefore valid post-click evidence too.
+      return baseline.sawRemoval && current.some((el) => baseline.elements.has(el));
+    };
     const start = Date.now();
     while (Date.now() - start < maxMs) {
-      if (capabilitySurfaceElements().length) {
+      if (changedFromBaseline()) {
         await waitForDom(120); // let the mounted surface settle
         return true;
       }
       await waitForDom(60);
     }
-    return capabilitySurfaceElements().length > 0;
+    return changedFromBaseline();
+  }
+
+  function menuScrollContainers() {
+    const found = [];
+    const seen = new Set();
+    try {
+      document.querySelectorAll(MENU_CONTAINER_SELECTOR).forEach((root) => {
+        if (root.getAttribute("role") === "dialog" && !dialogContainsCapabilityOptions(root)) return;
+        [root, ...root.querySelectorAll("*")].forEach((el) => {
+          if (seen.has(el) || !isElementVisible(el)) return;
+          if (el.scrollHeight <= el.clientHeight + 4 || el.clientHeight < 40) return;
+          const overflow = window.getComputedStyle(el).overflowY;
+          if (!/(?:auto|scroll)/i.test(overflow)) return;
+          seen.add(el);
+          found.push(el);
+        });
+      });
+    } catch {
+      /* selector drift */
+    }
+    return found;
+  }
+
+  // Walk virtualized/scrolling option lists without selecting anything. Each
+  // viewport is captured after the host has had a moment to mount its rows, then
+  // the original scroll position is restored. `complete` is false if a menu was
+  // too large to reach its end within the safety bound.
+  async function captureMenuPages(capture, maxPages = 18) {
+    let complete = true;
+    for (const container of menuScrollContainers()) {
+      const original = container.scrollTop;
+      container.scrollTop = 0;
+      await waitForDom(70);
+      capture();
+      let pages = 0;
+      while (pages < maxPages) {
+        const end = Math.max(0, container.scrollHeight - container.clientHeight);
+        if (container.scrollTop >= end - 2) break;
+        const next = Math.min(end, container.scrollTop + Math.max(120, Math.floor(container.clientHeight * 0.8)));
+        if (next <= container.scrollTop + 1) break;
+        container.scrollTop = next;
+        await waitForDom(70);
+        capture();
+        pages += 1;
+      }
+      if (container.scrollTop < container.scrollHeight - container.clientHeight - 2) complete = false;
+      container.scrollTop = Math.min(original, Math.max(0, container.scrollHeight - container.clientHeight));
+      await waitForDom(40);
+    }
+    return complete;
   }
 
   // Switch/radio rows with a machine-readable checked state. Text alone can't
@@ -1989,8 +2163,11 @@
       if (!el || seen.has(el) || !isElementVisible(el)) return;
       const state = el.getAttribute("aria-checked")
         ?? el.getAttribute("aria-pressed")
+        ?? el.getAttribute("aria-selected")
         ?? (el.getAttribute("data-state") === "checked" ? "true"
-          : el.getAttribute("data-state") === "unchecked" ? "false" : null);
+          : el.getAttribute("data-state") === "unchecked" ? "false"
+            : el.getAttribute("data-state") === "active" ? "true"
+              : el.getAttribute("data-state") === "inactive" ? "false" : null);
       if (state !== "true" && state !== "false") return;
       const row = el.closest('[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], label') || el;
       const text = cleanText(`${row.getAttribute("aria-label") || ""} ${el.getAttribute("aria-label") || ""} ${row.textContent || ""}`).slice(0, 200);
@@ -1999,9 +2176,55 @@
       entries.push({ text, checked: state === "true" });
     };
     try {
-      document.querySelectorAll('[role="switch"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="radio"], [aria-checked], button[aria-pressed]').forEach(collect);
+      document.querySelectorAll('[role="switch"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="radio"], [role="tab"], [aria-checked], [aria-pressed], [aria-selected]').forEach(collect);
     } catch {
       /* selector drift */
+    }
+    return entries;
+  }
+
+  // Surface navigation is often a tab/link row rather than a switch. Capture
+  // both selected and unselected entries so availability and active state are
+  // independent (Vibe tabs and Kimi's sidebar are current examples).
+  function surfaceControlEntries() {
+    const config = ADAPTERS?.PROVIDERS?.[provider().name] || {};
+    const labels = (config.surfaces || []).map((value) => typeof value === "string" ? value : value?.label).filter(Boolean);
+    if (!labels.length) return [];
+    const compact = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+    const entries = [];
+    const seen = new Set();
+    const matchesSurface = (text) => labels.some((label) => {
+      const haystack = compact(text);
+      const needle = compact(label);
+      return haystack === needle || haystack === `${needle}beta`;
+    });
+    try {
+      document.querySelectorAll('[role="tab"], [aria-current], nav a, nav button, aside a, aside button').forEach((el) => {
+        if (seen.has(el) || !isElementVisible(el)) return;
+        const text = cleanText(`${el.getAttribute("aria-label") || ""} ${el.textContent || ""}`).slice(0, 100);
+        if (!matchesSurface(text)) return;
+        const checked = el.getAttribute("aria-selected") === "true"
+          || el.getAttribute("aria-checked") === "true"
+          || el.getAttribute("aria-current") === "page"
+          || el.getAttribute("data-state") === "active";
+        seen.add(el);
+        entries.push({ text, checked });
+      });
+    } catch {
+      /* selector drift */
+    }
+    if (provider().name === "Kimi") {
+      const path = location.pathname.toLowerCase();
+      const routeSurface = path.startsWith("/code") ? "Kimi Code"
+        : path.includes("kimi-work") ? "Kimi Work"
+          : path.includes("claw") ? "Kimi Claw"
+            : /^\/$/.test(path) ? "Chat" : "";
+      entries.forEach((entry) => {
+        if (routeSurface && compact(entry.text).startsWith(compact(routeSurface))) entry.checked = true;
+      });
+      if (document.querySelector('.chat-editor, [href*="new_chat"]')) {
+        entries.push({ text: "Chat", checked: routeSurface === "Chat" });
+      }
     }
     return entries;
   }
@@ -2031,7 +2254,9 @@
     }
     document.dispatchEvent(new KeyboardEvent("keydown", escapeOptions));
     await waitForDom(60);
-    if (capabilitySurfaceElements().length && trigger?.isConnected) {
+    // Only re-click when an actual popup is still mounted; persistent page
+    // radios must not make this toggle the menu straight back open.
+    if (menuSurfaceElements().length && trigger?.isConnected) {
       trigger.click();
       await waitForDom(80);
     }
@@ -2053,11 +2278,15 @@
       const config = provider();
       const current = extractModel();
       const trigger = modelSelectors().map(safeQuery).find((el) => isElementVisible(el));
+      const secondaryTrigger = effortSelectors().map(safeQuery).find((el) => isElementVisible(el));
+      const nativePrimary = !!trigger || !!inlinePrimaryControl();
+      const secondaryControlSeparate = !!secondaryTrigger && secondaryTrigger !== trigger;
+      if (nativePrimary) earlyScanRetries = 0;
 
       // Early after navigation the SPA may not have hydrated its picker yet.
       // Don't cache a false "no native control" for the whole TTL — return an
       // unscanned snapshot and retry with backoff while the page settles.
-      if (!trigger && earlyScanRetries < 6 && Date.now() - PAGE_START < 15000) {
+      if (!nativePrimary && earlyScanRetries < 6 && Date.now() - routeHydrationStartedAt < 15000) {
         earlyScanRetries += 1;
         window.setTimeout(() => discoverCapabilities(true), 700 + earlyScanRetries * 300);
         return detectedCapabilities || baseCapabilities();
@@ -2067,6 +2296,17 @@
       const texts = [...accountTexts];
       const dynamicOptions = [];
       const toggleEntries = [];
+      const sharedConfig = ADAPTERS?.PROVIDERS?.[config.name] || {};
+      let rootMenuOpened = false;
+      let rootMenuComplete = false;
+      let modelSubmenuRequired = false;
+      let effortSubmenuRequired = false;
+      let modelSubmenuOpened = false;
+      let effortSubmenuOpened = false;
+      let modelSubmenuComplete = false;
+      let effortSubmenuComplete = false;
+      let secondaryMenuOpened = false;
+      let secondaryMenuComplete = false;
 
       const captureSurface = () => {
         texts.push(...surfaceTexts());
@@ -2078,75 +2318,116 @@
       // carry state even before any menu is opened, and inline chip controls
       // (DeepSeek's Instant/Expert/Vision) never appear in a menu at all.
       toggleEntries.push(...surfaceToggleEntries());
-      texts.push(...inlineControlTexts());
+      toggleEntries.push(...surfaceControlEntries());
+      const inlineTexts = inlineControlTexts();
+      texts.push(...inlineTexts);
 
       // Hosts disagree on what opens their picker: Gemini's Material button
       // needs a real click, while ChatGPT's Radix pill ignores synthetic
       // click() and only opens on pointer events. Try click first, then fall
       // back to the pointer/hover family. (This mismatch is why earlier
       // releases saw "no options" on ChatGPT and disabled the selector.)
-      const openTrigger = async () => {
-        trigger.click();
+      const openControl = async (control) => {
+        if (!control) return false;
+        const baseline = { elements: new Set(menuSurfaceElements()), sawRemoval: false };
+        control.click();
         // Menus that honor click() mount fast; fall back to pointer events
         // (ChatGPT's Radix pill) quickly instead of waiting out a long window.
-        if (await waitForSurface(260)) return true;
-        hoverOpen(trigger);
-        return waitForSurface(500);
+        if (await waitForSurface(260, baseline)) return true;
+        hoverOpen(control);
+        return waitForSurface(500, baseline);
       };
+      const openTrigger = () => openControl(trigger);
 
       if (trigger) {
         // Menus render into portals asynchronously; wait for the surface to
         // mount rather than sampling at a fixed delay.
-        await openTrigger();
-        captureSurface();
+        rootMenuOpened = await openTrigger();
+        if (rootMenuOpened) captureSurface();
         // Promotional/entitlement rows can arrive one render after the core
-        // options (Claude's temporary Fable row is a current example). Poll
-        // until the surface stops growing instead of a fixed long delay.
-        let lastCount = capabilitySurfaceElements().length;
-        for (let settle = 0; settle < 2; settle += 1) {
-          await waitForDom(150);
-          const count = capabilitySurfaceElements().length;
+        // options (Claude's Fable row is a current example). Require two stable
+        // observations and allow a longer bounded window for entitlement data.
+        let lastCount = menuSurfaceElements().length;
+        let stableRounds = 0;
+        for (let settle = 0; rootMenuOpened && settle < 6; settle += 1) {
+          await waitForDom(180);
+          const count = menuSurfaceElements().length;
           captureSurface();
-          if (count === lastCount) break;
+          stableRounds = count === lastCount ? stableRounds + 1 : 0;
+          if (stableRounds >= 2) break;
           lastCount = count;
         }
 
         // Explore the model and effort submenus independently. Opening one portal
         // often detaches or hides the root menu, so close/reopen between passes
         // instead of keeping stale row references. No leaf is selected.
-        const submenuRowFor = (kind) => capabilitySurfaceElements().find((el) => {
-          const text = cleanText(el.textContent || el.getAttribute("aria-label") || "");
-          if (kind === "models") {
-            return el.getAttribute("aria-haspopup") === "menu"
-              && /gpt[-\s]?\d|fable|opus|sonnet|haiku|gemini|grok|deepseek|sonar|qwen|kimi|muse\s+spark|vibe|chat styles?|pipsqueak|dynamic|\bo\d\b|more models|legacy models|other models|older models|expand more|bots?/i.test(text);
-          }
+        const submenuRowFor = (kind) => menuSurfaceElements().find((el) => {
+          const text = surfaceOptionText(el.textContent || el.getAttribute("aria-label") || "");
+          const hasSubmenu = /^(?:menu|listbox)$/i.test(el.getAttribute("aria-haspopup") || "");
+          if (ADAPTERS?.isCapabilitySubmenu) return ADAPTERS.isCapabilitySubmenu(kind, text, hasSubmenu);
+          if (kind === "models") return /^(?:more|legacy|other|older)\s+models?\b|^expand\s+more\b/i.test(text);
           return /^(?:effort|thinking\s+(?:level|effort)|reasoning)\b/i.test(text);
         });
 
         const exploreSubmenu = async (kind) => {
           await closeCapabilitySurface(trigger);
-          await openTrigger();
+          if (!await openTrigger()) return { opened: false, complete: false };
           const row = submenuRowFor(kind);
-          if (!row) return;
-          const before = surfaceTexts().length;
+          if (!row) return { opened: false, complete: false };
+          const before = (ADAPTERS ? ADAPTERS.unique(surfaceTexts()) : surfaceTexts()).sort().join("\n");
           hoverOpen(row);
           await waitForDom(180);
-          if (surfaceTexts().length <= before && row.getAttribute("aria-expanded") !== "true") {
+          let after = (ADAPTERS ? ADAPTERS.unique(surfaceTexts()) : surfaceTexts()).sort().join("\n");
+          if (after === before && row.getAttribute("aria-expanded") !== "true") {
             row.click();
             await waitForDom(180);
+            after = (ADAPTERS ? ADAPTERS.unique(surfaceTexts()) : surfaceTexts()).sort().join("\n");
           }
           captureSurface();
+          const opened = row.getAttribute("aria-expanded") === "true" || after !== before;
+          const complete = opened ? await captureMenuPages(captureSurface) : false;
+          return { opened, complete };
         };
 
         // Peek at the still-open menu first: providers with flat menus (Gemini,
         // Grok, Perplexity, DeepSeek…) have no submenu rows, so both close/
         // reopen passes — the slowest part of the scan — are skipped entirely.
-        const wantModelsPass = !!submenuRowFor("models");
-        const wantEffortPass = !!submenuRowFor("effort");
-        if (wantModelsPass) await exploreSubmenu("models");
-        if (wantEffortPass) await exploreSubmenu("effort");
+        rootMenuComplete = rootMenuOpened ? await captureMenuPages(captureSurface) : false;
+        modelSubmenuRequired = rootMenuOpened && (!!submenuRowFor("models")
+          || texts.some((text) => ADAPTERS?.isCapabilitySubmenu
+            ? ADAPTERS.isCapabilitySubmenu("models", surfaceOptionText(text), false)
+            : /^(?:more|legacy|other|older)\s+models?\b|^expand\s+more\b/i.test(surfaceOptionText(text))));
+        effortSubmenuRequired = rootMenuOpened && (!!submenuRowFor("effort")
+          || texts.some((text) => ADAPTERS?.isCapabilitySubmenu
+            ? ADAPTERS.isCapabilitySubmenu("effort", surfaceOptionText(text), false)
+            : /^(?:effort|thinking\s+(?:level|effort)|reasoning)\b/i.test(surfaceOptionText(text))));
+        if (modelSubmenuRequired) {
+          const result = await exploreSubmenu("models");
+          modelSubmenuOpened = result.opened;
+          modelSubmenuComplete = result.complete;
+        }
+        if (effortSubmenuRequired) {
+          const result = await exploreSubmenu("effort");
+          effortSubmenuOpened = result.opened;
+          effortSubmenuComplete = result.complete;
+        }
 
         await closeCapabilitySurface(trigger);
+      }
+
+      // Some providers expose the secondary axis in a wholly separate control:
+      // Qwen has a Thinking combobox and Perplexity has a Search workflow menu.
+      // Scan it independently instead of assuming every effort/mode is nested in
+      // the model picker.
+      if (secondaryControlSeparate) {
+        secondaryMenuOpened = await openControl(secondaryTrigger);
+        if (secondaryMenuOpened) {
+          captureSurface();
+          await waitForDom(180);
+          captureSurface();
+          secondaryMenuComplete = await captureMenuPages(captureSurface);
+        }
+        await closeCapabilitySurface(secondaryTrigger);
       }
 
       const modelDetails = ADAPTERS?.recognizeModelDetails
@@ -2159,7 +2440,16 @@
       const models = ADAPTERS
         ? ADAPTERS.sanitizeModelLabels(config.name, ADAPTERS.unique([current?.label, ...modelDetails.map((detail) => detail.label), ...dynamicOptions]))
         : [current?.label].filter(Boolean);
-      const efforts = ADAPTERS ? ADAPTERS.recognizeEfforts(config.name, texts) : [];
+      let efforts = ADAPTERS ? ADAPTERS.recognizeEfforts(config.name, texts) : [];
+      // A few menus list only the non-default reasoning choice. Preserve the
+      // configured default for the current model when any live effort evidence
+      // was observed (Gemini lists "Extended thinking" but Standard is implicit).
+      const currentModelConfig = (sharedConfig.models || []).find((model) => {
+        const label = typeof model === "string" ? model : model?.label;
+        return label === current?.label;
+      });
+      const defaultEffort = typeof currentModelConfig?.default === "string" ? currentModelConfig.default : "";
+      if (efforts.length && defaultEffort) efforts = ADAPTERS.unique([defaultEffort, ...efforts]);
       const modes = ADAPTERS?.recognizeModes ? ADAPTERS.recognizeModes(config.name, texts) : [];
       const toggles = ADAPTERS ? ADAPTERS.recognizeToggles(config.name, texts) : [];
       const toggleStates = ADAPTERS?.recognizeToggleStates
@@ -2175,24 +2465,57 @@
       const checkedTexts = toggleEntries.filter((entry) => entry.checked).map((entry) => entry.text);
       const activeModes = ADAPTERS?.recognizeModes ? ADAPTERS.recognizeModes(config.name, checkedTexts) : [];
 
-      // The scan verified real choices (not just a trigger button).
-      const optionsVerified = models.length > 1 || modes.length > 0 || efforts.length > 0 || toggles.length > 0;
+      // Verification is category-specific. Finding an Extended toggle must not
+      // certify a one-row model capture, and finding models must not make an empty
+      // reasoning list authoritative.
+      const selectorKind = sharedConfig.selectorKind || "model";
+      const verification = ADAPTERS?.verificationForScan
+        ? ADAPTERS.verificationForScan(sharedConfig, {
+          nativeControl: nativePrimary,
+          rootMenuOpened,
+          rootMenuComplete,
+          secondaryControlSeparate,
+          secondaryNativeControl: !!secondaryTrigger,
+          secondaryMenuOpened,
+          secondaryMenuComplete,
+          modelSubmenuRequired,
+          modelSubmenuOpened,
+          modelSubmenuComplete,
+          effortSubmenuRequired,
+          effortSubmenuOpened,
+          effortSubmenuComplete,
+          inlineModesObserved: inlineTexts.length > 0 && modes.length > 0,
+          modesObserved: modes.length > 0,
+          effortsObserved: efforts.length > 0,
+          togglesObserved: toggles.length > 0 && (rootMenuOpened || inlineTexts.length > 0 || toggleEntries.length > 0),
+          surfaces: surfaceInfo.surfaces
+        })
+        : {
+          modelsVerified: false,
+          modesVerified: false,
+          effortsVerified: false,
+          togglesVerified: false,
+          surfacesVerified: false,
+          primaryOptionsVerified: false,
+          optionsVerified: false
+        };
       const inferenceTexts = ADAPTERS ? ADAPTERS.unique(texts).slice(0, 80) : texts.slice(0, 80);
       const capabilities = {
         provider: config.name,
         schemaVersion: CAPABILITY_SCHEMA_VERSION,
         extensionVersion: EXTENSION_VERSION,
         routeFamily: routeFamily(),
-        selectorKind: ADAPTERS?.PROVIDERS?.[config.name]?.selectorKind || "model",
-        selectorLabel: ADAPTERS?.PROVIDERS?.[config.name]?.selectorLabel || "model",
+        selectorKind,
+        selectorLabel: sharedConfig.selectorLabel || "model",
         scanned: true,
-        nativeControl: !!trigger,
-        optionsVerified,
+        nativeControl: nativePrimary,
+        ...verification,
         // Presence of the native control is what keeps the selector enabled;
         // an unverified option list only downgrades availability to
         // "uncertain" (see ShikiProviderAdapters.availabilityFor).
-        modelSelector: !!trigger,
-        effortSelector: efforts.length > 0 || toggles.length > 0 || modes.length > 0,
+        modelSelector: nativePrimary,
+        effortSelector: !!secondaryTrigger || !!inlinePrimaryControl()
+          || efforts.length > 0 || toggles.length > 0 || modes.length > 0,
         models,
         modes,
         efforts,
@@ -2217,6 +2540,7 @@
       }
 
       detectedCapabilities = capabilities;
+      capabilityErrorRetries = 0;
       lastCapabilityScan = capabilities.updatedAt;
       cacheStats.lastScanDurationMs = Date.now() - scanStartedAt;
       capabilityStorage.get({ [CAPABILITIES_KEY]: {} }, (result) => {
@@ -2230,9 +2554,16 @@
       return capabilities;
     })().catch(() => {
       const fallback = baseCapabilities();
-      fallback.scanned = true;
+      // A thrown probe did not verify absence. Keep the snapshot unscanned so
+      // the skin uses catalog fallbacks, and retry a few times after transient
+      // provider hydration/menu failures.
+      fallback.scanned = false;
       fallback.plan = { label: "Unknown", confidence: "low", source: "scan-error" };
       detectedCapabilities = fallback;
+      if (capabilityErrorRetries < 3) {
+        capabilityErrorRetries += 1;
+        window.setTimeout(() => discoverCapabilities(true), 700 * capabilityErrorRetries);
+      }
       return fallback;
     }).finally(() => {
       revealNativeControls();
@@ -2362,6 +2693,12 @@
       html.${NATIVE_CONTROL_MASK_CLASS} [role="dialog"],
       html.${NATIVE_CONTROL_MASK_CLASS} [popover]:popover-open,
       html.${NATIVE_CONTROL_MASK_CLASS} [data-radix-popper-content-wrapper],
+      html.${NATIVE_CONTROL_MASK_CLASS} [data-base-ui-portal],
+      html.${NATIVE_CONTROL_MASK_CLASS} [data-side][data-align],
+      html.${NATIVE_CONTROL_MASK_CLASS} .ant-dropdown,
+      html.${NATIVE_CONTROL_MASK_CLASS} .ant-select-dropdown,
+      html.${NATIVE_CONTROL_MASK_CLASS} .n-popover__content.models-popover,
+      html.${NATIVE_CONTROL_MASK_CLASS} .n-popover__content.effort-popover,
       html.${NATIVE_CONTROL_MASK_CLASS} .cdk-overlay-pane {
         opacity: 0 !important;
         pointer-events: none !important;
@@ -3039,7 +3376,7 @@
   }
 
   function menuOptions() {
-    return capabilitySurfaceElements();
+    return menuSurfaceElements();
   }
 
   // Hover-open a trigger/submenu WITHOUT clicking. Hosts disagree on what opens a
@@ -3079,9 +3416,22 @@
   // ties break to the shortest text so plain "GPT-5.5" wins over "GPT-5.5 Thinking".
   // Submenu triggers (aria-haspopup) are excluded so we never click the row that
   // merely *opens* the model list instead of a real model.
-  function findMatchingOption(labelText) {
-    const scored = menuOptions()
-      .filter((el) => el.getAttribute("aria-haspopup") !== "menu")
+  function findMatchingOption(labelText, kind = "model") {
+    let candidates = menuOptions()
+      .filter((el) => el.getAttribute("aria-haspopup") !== "menu");
+    if (location.hostname.includes("kimi")) {
+      // Kimi's popup descendants have no option roles. Target only the native
+      // clickable leaves: otherwise choosing an effort such as Max can match
+      // the parent "Thinking effort · Max" row and merely reopen its submenu
+      // while Shiki incorrectly reports a successful selection.
+      const selector = kind === "effort"
+        ? '.effort-popover .effort-option'
+        : '.models-popover .model-item';
+      candidates = Array.from(document.querySelectorAll(selector))
+        .filter((el) => isElementVisible(el) && isMenuSurfaceElement(el));
+      if (!candidates.length) return null;
+    }
+    const scored = candidates
       .map((el) => {
         const text = cleanText(`${el.getAttribute("aria-label") || ""} ${el.textContent || ""}`);
         const score = ADAPTERS?.modelOptionScore
@@ -3094,8 +3444,8 @@
     return scored[0]?.el || null;
   }
 
-  function clickMatchingOption(labelText) {
-    const match = findMatchingOption(labelText);
+  function clickMatchingOption(labelText, kind = "model") {
+    const match = findMatchingOption(labelText, kind);
     if (!match) return false;
     pressEl(match);
     return true;
@@ -3146,6 +3496,7 @@
         lastCapabilityScan = 0;
         cacheStats.invalidations += 1;
         notifySkin("selection-result", { control: "model", ok: false, reason: "option-not-found", label });
+        window.setTimeout(() => discoverCapabilities(true), 350);
         window.setTimeout(postState, 300);
         return;
       }
@@ -3246,7 +3597,7 @@
       return candidates.find((el) => {
         const row = el.closest('[role="menuitem"], [role="option"], [role="menuitemradio"]') || el;
         return normOption(`${row.getAttribute("aria-label") || ""} ${row.textContent || ""}`).includes(target)
-          && isElementVisible(el);
+          && isElementVisible(el) && isMenuSurfaceElement(el);
       }) || null;
     };
 
@@ -3257,11 +3608,12 @@
         lastCapabilityScan = 0;
         cacheStats.invalidations += 1;
         notifySkin("selection-result", { control: "effort", ok: false, reason: "option-not-found", label });
+        window.setTimeout(() => discoverCapabilities(true), 350);
         window.setTimeout(postState, 250);
         return;
       }
 
-      if (!capabilitySurfaceElements().length) {
+      if (!menuSurfaceElements().length) {
         // Alternate activation styles: some pickers only open on a real click,
         // others (ChatGPT's Radix pill) only on pointer events.
         if (!clickedTrigger) trigger.click();
@@ -3283,7 +3635,10 @@
         return;
       }
 
-      if (!desiredToggle && clickMatchingOption(label)) {
+      const optionLabel = location.hostname.includes("gemini") && normOption(label) === "standard"
+        ? extractModel()?.label || label
+        : label;
+      if (!desiredToggle && clickMatchingOption(optionLabel, "effort")) {
         settleNativeControlInteraction(trigger);
         notifySkin("selection-result", { control: "effort", ok: true, label });
         window.setTimeout(() => discoverCapabilities(true), 550);
@@ -3291,7 +3646,7 @@
         return;
       }
 
-      const submenu = capabilitySurfaceElements().find((el) => {
+      const submenu = menuSurfaceElements().find((el) => {
         const text = cleanText(`${el.getAttribute("aria-label") || ""} ${el.textContent || ""}`);
         return /effort|thinking level|reasoning/i.test(text)
           && !/low|medium|high|standard|extended|deep think/i.test(text.replace(/thinking level/ig, ""));
@@ -3319,6 +3674,31 @@
     if (!label) return;
     const target = normOption(label);
     let control = null;
+    if (location.hostname.includes("kimi")) {
+      try {
+        const candidates = Array.from(document.querySelectorAll('aside a, aside button, [role="navigation"] a, [role="navigation"] button'));
+        control = candidates.find((el) => {
+          if (!isElementVisible(el)) return false;
+          const text = cleanText(`${el.getAttribute("aria-label") || ""} ${el.textContent || ""}`);
+          if (target === "chat") return /new\s+chat/i.test(text) || /chat_enter_method=new_chat/i.test(el.getAttribute("href") || "");
+          return normOption(text) === target || normOption(text) === `${target}beta`;
+        }) || null;
+      } catch {
+        /* selector drift */
+      }
+      if (!control) {
+        notifySkin("selection-result", { control: "surface", ok: false, reason: "selector-not-found", label });
+        postState();
+        return;
+      }
+      control.click();
+      notifySkin("selection-result", { control: "surface", ok: true, label });
+      lastCapabilityScan = 0;
+      cacheStats.invalidations += 1;
+      window.setTimeout(() => discoverCapabilities(true), 800);
+      pushSyncs();
+      return;
+    }
     try {
       document.querySelectorAll('[role="radio"], [role="tab"], button[aria-pressed]').forEach((el) => {
         if (control || !isElementVisible(el)) return;
@@ -3452,6 +3832,8 @@
     if (family !== lastWatchedFamily) {
       lastWatchedFamily = family;
       lastCapabilityScan = 0;
+      earlyScanRetries = 0;
+      routeHydrationStartedAt = Date.now();
       cacheStats.invalidations += 1;
     }
     const supported = isSupportedRoute();

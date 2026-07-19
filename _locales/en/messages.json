@@ -349,5 +349,8 @@
   },
   "menuFeatures": {
     "message": "Features"
+  },
+  "menuNotConfirmed": {
+    "message": "Not in current menu"
   }
 }

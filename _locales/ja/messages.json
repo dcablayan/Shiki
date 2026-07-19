@@ -349,5 +349,8 @@
   },
   "menuFeatures": {
     "message": "機能"
+  },
+  "menuNotConfirmed": {
+    "message": "現在のメニューにありません"
   }
 }

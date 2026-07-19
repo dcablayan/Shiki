@@ -349,5 +349,8 @@
   },
   "menuFeatures": {
     "message": "功能"
+  },
+  "menuNotConfirmed": {
+    "message": "当前菜单中不可用"
   }
 }

@@ -151,6 +151,7 @@
   // (e.g. native Extended flipped on the page) wins exactly once instead of
   // overriding the user's in-skin choice on every sync.
   let lastAppliedToggleStateAt = 0;
+  const rejectedSelections = new Set();
 
   function normLabel(value) {
     return String(value || "").toLowerCase().replace(/\s+/g, "");
@@ -219,6 +220,19 @@
     return modelsForProvider(prov).filter((m) => tierAllows(prov, tier, m.minTier));
   }
 
+  function fallbackTier(prov = currentProvider) {
+    const tiers = tiersForProvider(prov);
+    return currentPlanMode(prov) === "Auto" ? tiers[tiers.length - 1] : currentTier(prov);
+  }
+
+  function mergeOptions(active, detected, fallback, verified) {
+    if (ADAPTERS?.mergeCapabilityOptions) {
+      return ADAPTERS.mergeCapabilityOptions(active, detected, fallback, verified);
+    }
+    const values = verified ? [...(active || []), ...(detected || [])] : [...(active || []), ...(detected || []), ...(fallback || [])];
+    return Array.from(new Set(values.filter(Boolean)));
+  }
+
   function modelLabelsForMenu(prov = currentProvider) {
     const capabilities = capabilitiesFor(prov);
     if (usingDetectedCapabilities(prov)) {
@@ -226,20 +240,53 @@
       if (!capabilities.nativeControl && !capabilities.modelSelector) {
         return [currentModelLabel()].filter(Boolean);
       }
-      // Native control present but the option list couldn't be verified →
-      // offer the static catalog (availability "uncertain") rather than
-      // disabling the picker or showing an empty menu.
-      if (!capabilities.optionsVerified || !(capabilities.models || []).length) {
-        const fallback = modelsForTier(prov, currentTier(prov)).map((model) => model.label);
-        const labels = ADAPTERS?.unique?.([currentModelLabel(), ...fallback])
-          || [currentModelLabel(), ...fallback];
-        return labels.filter(Boolean);
-      }
-      const labels = ADAPTERS?.unique?.([currentModelLabel(), ...(capabilities.models || [])])
-        || [currentModelLabel(), ...(capabilities.models || [])];
-      return labels.filter(Boolean);
+      // A partial model scan merges the catalog. In Auto mode the account tier
+      // is often hidden, so retain every known option as explicitly unverified;
+      // manual plan mode remains tier-filtered.
+      const fallback = (currentPlanMode(prov) === "Auto"
+        ? modelsForProvider(prov)
+        : modelsForTier(prov, currentTier(prov))).map((model) => model.label);
+      return mergeOptions(
+        [currentModelLabel()],
+        capabilities.models || [],
+        fallback,
+        capabilities.modelsVerified === true
+      );
     }
-    return modelsForTier(prov, currentTier(prov)).map((model) => model.label);
+    return (currentPlanMode(prov) === "Auto" ? modelsForProvider(prov) : modelsForTier(prov, currentTier(prov)))
+      .map((model) => model.label);
+  }
+
+  function selectionFailureKey(control, label, prov = currentProvider) {
+    return `${prov}\n${control}\n${normLabel(label)}`;
+  }
+
+  function menuOptionSpecs(labels, kind, activeLabel = "") {
+    const capabilities = capabilitiesFor();
+    const control = kind === "models" ? "model" : "effort";
+    return (labels || []).map((label) => {
+      const failureKey = selectionFailureKey(control, label);
+      const rejected = rejectedSelections.has(failureKey);
+      if (currentPlanMode() !== "Auto" && !rejected) return label;
+      const status = ADAPTERS?.liveOptionStatus
+        ? ADAPTERS.liveOptionStatus(capabilities, kind, label, activeLabel)
+        : (capabilities?.[`${kind}Verified`] === true ? "confirmed" : "unverified");
+      // A fresh positive scan is stronger than an earlier transient selection
+      // failure. Let provider hydration/menu recovery re-enable the row during
+      // the same session instead of requiring an extension reload.
+      if (status === "confirmed") {
+        if (rejected) rejectedSelections.delete(failureKey);
+        return label;
+      }
+      return {
+        label,
+        disabled: true,
+        status: t("menuNotConfirmed"),
+        title: rejected
+          ? `${label} was not found in the current ${currentProvider} menu.`
+          : `${label} is known to Shiki but has not been confirmed in the current ${currentProvider} menu.`
+      };
+    });
   }
 
   // Efforts are authored as strings (available whenever the model is) or
@@ -301,18 +348,27 @@
   // A model's effective reasoning levels under the current plan selection.
   function effortsFor(entry) {
     const capabilities = capabilitiesFor();
-    if (usingDetectedCapabilities() && capabilities) return (capabilities.efforts || []).slice();
-    return effortsForTier(entry, effectiveTierFor(entry));
+    if (usingDetectedCapabilities() && capabilities) {
+      const fallback = effortsForTier(entry, fallbackTier());
+      return mergeOptions([], capabilities.efforts || [], fallback, capabilities.effortsVerified === true);
+    }
+    return effortsForTier(entry, currentPlanMode() === "Auto" ? fallbackTier() : effectiveTierFor(entry));
   }
 
   function togglesFor(entry) {
     const capabilities = capabilitiesFor();
-    if (usingDetectedCapabilities() && capabilities) return (capabilities.toggles || []).slice();
-    if (entry?.toggle) return [entry.toggle];
+    const config = PROVIDER_CONFIG[currentProvider] || {};
+    const fallback = [];
+    if (entry?.toggle) fallback.push(entry.toggle);
+    if (config.togglesAlwaysPresent) fallback.push(...(config.toggles || []));
+    if (usingDetectedCapabilities() && capabilities) {
+      if (currentPlanMode() === "Auto") fallback.push(...(config.toggles || []));
+      return mergeOptions([], capabilities.toggles || [], fallback, capabilities.togglesVerified === true);
+    }
+    if (fallback.length) return Array.from(new Set(fallback));
     // Provider-level toggles appear in the fallback only when the provider
     // always renders them (DeepSeek's DeepThink/Search chips); detect-only
     // toggles (Grok's Search) stay hidden until a scan confirms them.
-    const config = PROVIDER_CONFIG[currentProvider] || {};
     return config.togglesAlwaysPresent ? (config.toggles || []).slice() : [];
   }
 
@@ -321,14 +377,15 @@
   // reasoning levels but share the same secondary selector UI.
   function modesForMenu() {
     const capabilities = capabilitiesFor();
-    if (usingDetectedCapabilities() && capabilities && (capabilities.modes || []).length) {
-      return capabilities.modes.slice();
-    }
     const config = PROVIDER_CONFIG[currentProvider] || {};
-    return (config.modes || [])
-      .filter((mode) => tierAllows(currentProvider, currentTier(), typeof mode === "object" && mode ? mode.minTier : ""))
+    const fallback = (config.modes || [])
+      .filter((mode) => tierAllows(currentProvider, fallbackTier(), typeof mode === "object" && mode ? mode.minTier : ""))
       .map((mode) => (typeof mode === "string" ? mode : String((mode && mode.label) || "")))
       .filter(Boolean);
+    if (usingDetectedCapabilities() && capabilities) {
+      return mergeOptions([], capabilities.modes || [], fallback, capabilities.modesVerified === true);
+    }
+    return fallback;
   }
 
   // Selectable levels for the secondary control: modes first, then reasoning.
@@ -2020,16 +2077,32 @@
         menu.appendChild(heading);
       }
       section.items.forEach((item) => {
+        const spec = typeof item === "object" && item !== null ? item : { label: item };
+        const label = String(spec.label || "");
+        if (!label) return;
         const option = document.createElement("button");
         option.type = "button";
         option.className = "skin-menu-item";
-        option.setAttribute("aria-checked", String(!!isChecked(item)));
-        option.textContent = item;
-        option.addEventListener("click", (event) => {
-          event.stopPropagation();
-          closeMenu();
-          onSelect(item);
-        });
+        option.setAttribute("aria-checked", String(!!isChecked(label)));
+        option.disabled = spec.disabled === true;
+        if (spec.title) option.title = spec.title;
+        const optionLabel = document.createElement("span");
+        optionLabel.className = "skin-menu-item-label";
+        optionLabel.textContent = label;
+        option.appendChild(optionLabel);
+        if (spec.status) {
+          const status = document.createElement("span");
+          status.className = "skin-menu-item-status";
+          status.textContent = spec.status;
+          option.appendChild(status);
+        }
+        if (!option.disabled) {
+          option.addEventListener("click", (event) => {
+            event.stopPropagation();
+            closeMenu();
+            onSelect(label);
+          });
+        }
         menu.appendChild(option);
       });
     });
@@ -2105,12 +2178,28 @@
 
     if (action === "select-model") {
       flash(control);
+      const capabilities = capabilitiesFor();
+      const config = PROVIDER_CONFIG[currentProvider] || PROVIDER_CONFIG.AI || {};
+      const selectorKind = capabilities?.selectorKind || config.selectorKind || "model";
+      if (selectorKind === "mode") {
+        const modes = modesForMenu();
+        const active = capabilities?.activeMode || currentEffortLabel;
+        openMenu("left", menuOptionSpecs(modes, "modes", active), (item) => normLabel(item) === normLabel(active), (label) => {
+          if (normLabel(label) === normLabel(active)) return;
+          currentEffortLabel = label;
+          syncEffortControl();
+          notifyHost("select-effort", { picked: label, label, effortLevel: normLabel(label), toggle: null });
+        });
+        event.stopPropagation();
+        return;
+      }
       const current = currentModelLabel();
       // Only offer models the selected plan includes; the button itself may still
       // show an out-of-tier model the host reported (with the warning flag), in
       // which case no menu row is checked.
       const labels = modelLabelsForMenu();
-      openMenu("left", labels, (item) => normLabel(item) === normLabel(current), (label) => {
+      openMenu("left", menuOptionSpecs(labels, "models", current), (item) => normLabel(item) === normLabel(current), (label) => {
+        if (normLabel(label) === normLabel(current)) return;
         // The provider page is authoritative. Do not optimistically change the
         // label/reasoning state: if its menu has drifted or the model is gated,
         // Shiki must keep showing the model that is actually active.
@@ -2135,9 +2224,9 @@
       openMenu(
         "right",
         [
-          { title: t("menuModes"), items: modes },
-          { title: t("menuReasoning"), items: reasoning },
-          { title: t("menuFeatures"), items: toggles }
+          { title: t("menuModes"), items: menuOptionSpecs(modes, "modes", capabilitiesFor()?.activeMode || "") },
+          { title: t("menuReasoning"), items: menuOptionSpecs(reasoning, "efforts") },
+          { title: t("menuFeatures"), items: menuOptionSpecs(toggles, "toggles") }
         ],
         (item) => (toggles.includes(item) ? toggleOn : normLabel(item) === normLabel(currentEffortLabel)),
         (label) => {
@@ -2145,6 +2234,7 @@
           if (toggles.includes(label)) {
             toggleOn = !toggleOn;
           } else {
+            if (normLabel(label) === normLabel(currentEffortLabel)) return;
             currentEffortLabel = label;
           }
           syncEffortControl();
@@ -2327,9 +2417,14 @@
     } else if (message.type === "selection-result" && message.ok === false) {
       const name = message.control === "effort" ? "reasoning option"
         : message.control === "surface" ? "surface switcher" : "model";
+      if (message.control === "model" || message.control === "effort") {
+        rejectedSelections.add(selectionFailureKey(message.control, message.label || name));
+      }
       showToast(message.reason === "selector-not-found"
         ? `The ${currentProvider} ${name} control is not available for this account.`
-        : `Couldn't find “${message.label || name}” in the current ${currentProvider} menu.`);
+        : `“${message.label || name}” isn't available in the current ${currentProvider} menu. It has been disabled.`);
+    } else if (message.type === "selection-result" && message.ok === true) {
+      rejectedSelections.delete(selectionFailureKey(message.control, message.label || ""));
     } else if (message.type === "voice-result" && message.ok === false) {
       showToast(`${currentProvider} voice mode isn't available in this browser or plan.`);
     }

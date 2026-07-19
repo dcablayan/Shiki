@@ -24,7 +24,7 @@ test("all Docs-style toggle entry points use the shared stored preference", () =
 
 test("the suggested shortcut avoids Chrome's bookmark-all-tabs binding", () => {
   const manifest = JSON.parse(read("manifest.json"));
-  assert.equal(manifest.version, "1.6.0");
+  assert.equal(manifest.version, "1.7.0");
   assert.equal(manifest.commands["toggle-skin"].suggested_key.default, "Alt+Shift+D");
   assert.equal(manifest.commands["toggle-skin"].suggested_key.mac, "Alt+Shift+D");
 });
@@ -34,6 +34,8 @@ test("surface switching is wired end to end", () => {
   const skin = read("skin.js");
   assert.match(content, /message\.type === "select-surface"/);
   assert.match(content, /function switchSurface\(/);
+  assert.match(content, /location\.hostname\.includes\("kimi"\)/);
+  assert.match(content, /chat_enter_method=new_chat/);
   assert.match(skin, /action === "select-surface"/);
   assert.match(skin, /syncSurfaceControl\(\)/);
   assert.match(read("index.html"), /data-action="select-surface"/);
@@ -46,4 +48,23 @@ test("the reasoning control shows its current value and groups menu items", () =
   const skin = read("skin.js");
   assert.match(skin, /menuReasoning/);
   assert.match(skin, /skin-menu-heading/);
+});
+
+test("partial probes preserve model and reasoning fallbacks independently", () => {
+  const skin = read("skin.js");
+  const adapters = read("provider-adapters.js");
+  assert.match(skin, /capabilities\.modelsVerified === true/);
+  assert.match(skin, /capabilities\.effortsVerified === true/);
+  assert.match(skin, /capabilities\.modesVerified === true/);
+  assert.match(skin, /capabilities\.togglesVerified === true/);
+  assert.match(skin, /mergeCapabilityOptions/);
+  assert.match(adapters, /CAPABILITY_SCHEMA_VERSION = 7/);
+  assert.match(adapters, /primaryOptionsVerified/);
+  assert.match(adapters, /function liveOptionStatus\(/);
+  assert.match(skin, /function menuOptionSpecs\(/);
+  assert.match(skin, /menuNotConfirmed/);
+  assert.match(skin, /selectorKind === "mode"/);
+  assert.match(skin, /if \(normLabel\(label\) === normLabel\(current\)\) return/);
+  assert.match(skin, /if \(normLabel\(label\) === normLabel\(currentEffortLabel\)\) return/);
+  assert.match(skin, /rejectedSelections/);
 });

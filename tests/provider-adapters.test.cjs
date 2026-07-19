@@ -87,6 +87,21 @@ test("qwen catalog matches current models and aliases stale generic labels", () 
   assert.deepEqual(Array.from(adapters.recognizeModels("Kimi", ["Kimi K2.6 Thinking", "K3 Swarm"])), ["K3 Swarm", "K2.6"]);
 });
 
+test("catalog-backed providers retain new live rollout models", () => {
+  assert.deepEqual(
+    Array.from(adapters.recognizeModels("Qwen", ["Qwen3.8-Coder New architecture"])),
+    ["Qwen3.8-Coder"]
+  );
+  assert.deepEqual(
+    Array.from(adapters.recognizeModels("Kimi", ["Kimi K4 Swarm Preview"])),
+    ["K4 Swarm"]
+  );
+  assert.deepEqual(
+    Array.from(adapters.recognizeModels("Perplexity", ["Claude Fable 6 Early access"])),
+    ["Claude Fable 6"]
+  );
+});
+
 test("rejects retired or truncated Claude labels", () => {
   assert.deepEqual(
     Array.from(adapters.sanitizeModelLabels("Claude", ["Opus 4", "Opus 4.1", "Haiku 4", "Sonnet 4", "Opus 4.8", "Opus 3", "Fable 5"])),
@@ -114,8 +129,8 @@ test("normalizes effort aliases", () => {
     ["Low", "Extra High", "Max"]
   );
   assert.deepEqual(
-    Array.from(adapters.recognizeEfforts("Kimi", ["Thinking effortStandard", "High"])),
-    ["Standard", "High"]
+    Array.from(adapters.recognizeEfforts("Kimi", ["Thinking effortStandard", "High", "Max Consumes more credits"])),
+    ["Standard", "High", "Max"]
   );
   assert.deepEqual(
     Array.from(adapters.recognizeEfforts("Qwen", ["Auto", "Thinking", "Fast"])),
@@ -146,6 +161,10 @@ test("operating modes are recognized separately from reasoning levels", () => {
   assert.deepEqual(
     Array.from(adapters.recognizeModes("Copilot", ["Quick response", "Think Deeper", "Search"])),
     ["Quick response", "Think Deeper", "Search"]
+  );
+  assert.deepEqual(
+    Array.from(adapters.recognizeModes("Perplexity", ["Search", "Deep research", "Model council Max", "Learn step by step"])),
+    ["Search", "Deep Research", "Model council", "Learn step by step"]
   );
 });
 
@@ -255,7 +274,7 @@ test("infers capability class conservatively", () => {
 test("an unknown plan never disables a detected native selector", () => {
   const snapshot = adapters.sanitizeCapabilitySnapshot("Gemini", {
     schemaVersion: adapters.CAPABILITY_SCHEMA_VERSION,
-    extensionVersion: "1.6.0",
+    extensionVersion: "1.7.0",
     provider: "Gemini",
     scanned: true,
     nativeControl: true,
@@ -265,7 +284,7 @@ test("an unknown plan never disables a detected native selector", () => {
     efforts: [],
     toggles: [],
     plan: { label: "Not shown on page", confidence: "low", source: "capabilities" }
-  }, "1.6.0");
+  }, "1.7.0");
   assert.equal(snapshot.modelSelector, true, "native control keeps the selector enabled");
   assert.equal(adapters.availabilityFor(snapshot), "uncertain");
 });
@@ -276,12 +295,164 @@ test("availability distinguishes confirmed, uncertain, unavailable, unknown", ()
   assert.equal(adapters.availabilityFor({ scanned: true, nativeControl: false }), "unavailable");
   assert.equal(adapters.availabilityFor({ scanned: true, nativeControl: true, optionsVerified: false }), "uncertain");
   assert.equal(adapters.availabilityFor({ scanned: true, nativeControl: true, optionsVerified: true }), "confirmed");
+  assert.equal(adapters.availabilityFor({ scanned: true, nativeControl: true, primaryOptionsVerified: true }), "confirmed");
+});
+
+test("partial category scans merge fallbacks without weakening verified categories", () => {
+  assert.deepEqual(
+    Array.from(adapters.mergeCapabilityOptions(
+      ["Sonnet 5"],
+      ["Sonnet 5"],
+      ["Fable 5", "Opus 4.8", "Sonnet 5", "Haiku 4.5"],
+      false
+    )),
+    ["Sonnet 5", "Fable 5", "Opus 4.8", "Haiku 4.5"]
+  );
+  assert.deepEqual(
+    Array.from(adapters.mergeCapabilityOptions([], ["High"], ["Low", "Medium", "High", "Extra High", "Max"], false)),
+    ["High", "Low", "Medium", "Extra High", "Max"]
+  );
+  assert.deepEqual(
+    Array.from(adapters.mergeCapabilityOptions([], ["High"], ["Low", "Medium"], true)),
+    ["High"]
+  );
+});
+
+test("catalog fallbacks remain visible without pretending to be live-confirmed choices", () => {
+  const kimi = {
+    modelsVerified: false,
+    models: ["K2.6"],
+    effortsVerified: false,
+    efforts: []
+  };
+  assert.equal(adapters.liveOptionStatus(kimi, "models", "K2.6", "K2.6"), "confirmed");
+  assert.equal(adapters.liveOptionStatus(kimi, "models", "K3", "K2.6"), "unverified");
+  assert.equal(adapters.liveOptionStatus(kimi, "efforts", "High"), "unverified");
+
+  const qwen = {
+    modelsVerified: true,
+    models: ["Qwen3.7-Plus"],
+    effortsVerified: true,
+    efforts: ["Auto", "Thinking", "Fast"]
+  };
+  assert.equal(adapters.liveOptionStatus(qwen, "models", "Qwen3.8-Coder"), "confirmed");
+  assert.equal(adapters.liveOptionStatus(qwen, "efforts", "Fast"), "confirmed");
+});
+
+test("submenu and verification fixtures cover the Fable under-report regression", () => {
+  assert.equal(adapters.isCapabilitySubmenu("models", "More models", false), true);
+  assert.equal(adapters.isCapabilitySubmenu("models", "Selected Fable 5", false), false);
+  assert.equal(adapters.isCapabilitySubmenu("models", "GPT-5.6 Sol", true), true);
+  assert.equal(adapters.isCapabilitySubmenu("effort", "Thinking level", true), true);
+
+  const partialClaude = adapters.verificationForScan(adapters.PROVIDERS.Claude, {
+    nativeControl: true,
+    rootMenuOpened: true,
+    rootMenuComplete: true,
+    modelSubmenuRequired: true,
+    modelSubmenuOpened: false,
+    effortsObserved: false,
+    togglesObserved: true,
+    surfaces: ["Chat", "Cowork"]
+  });
+  assert.equal(partialClaude.modelsVerified, false, "an unopened More models submenu keeps models unverified");
+  assert.equal(partialClaude.effortsVerified, false, "a toggle cannot certify the effort ladder");
+  assert.equal(partialClaude.togglesVerified, true);
+  assert.equal(partialClaude.primaryOptionsVerified, false);
+
+  const completeClaude = adapters.verificationForScan(adapters.PROVIDERS.Claude, {
+    nativeControl: true,
+    rootMenuOpened: true,
+    rootMenuComplete: true,
+    modelSubmenuRequired: true,
+    modelSubmenuOpened: true,
+    modelSubmenuComplete: true,
+    effortSubmenuRequired: true,
+    effortSubmenuOpened: true,
+    effortSubmenuComplete: true,
+    effortsObserved: true,
+    togglesObserved: true,
+    surfaces: ["Chat", "Cowork"]
+  });
+  assert.equal(completeClaude.modelsVerified, true);
+  assert.equal(completeClaude.effortsVerified, true);
+  assert.equal(completeClaude.primaryOptionsVerified, true);
+});
+
+test("persistent dialogs are not mistaken for provider capability menus", () => {
+  assert.equal(
+    adapters.capabilityEvidenceForText("Perplexity", "Cookie Policy We and our partners use cookies to improve our services"),
+    false
+  );
+  assert.equal(
+    adapters.capabilityEvidenceForText("Perplexity", "Access the top AI models Sonar 2 GPT-5.6 Terra Claude Sonnet 5"),
+    true
+  );
+  assert.equal(adapters.capabilityEvidenceForText("Claude", "More models Opus 4.7 Sonnet 4.6"), true);
+  assert.equal(adapters.capabilityEvidenceForText("Character.AI", "Chat styles Dynamic Prime Pawly"), true);
+});
+
+test("separate secondary controls verify Qwen efforts and Perplexity modes independently", () => {
+  const qwen = adapters.verificationForScan(adapters.PROVIDERS.Qwen, {
+    nativeControl: true,
+    rootMenuOpened: true,
+    rootMenuComplete: true,
+    secondaryControlSeparate: true,
+    secondaryNativeControl: true,
+    secondaryMenuOpened: true,
+    secondaryMenuComplete: true,
+    effortsObserved: true,
+    modesObserved: false,
+    surfaces: []
+  });
+  assert.equal(qwen.modelsVerified, true);
+  assert.equal(qwen.effortsVerified, true, "the Thinking combobox certifies the effort ladder");
+  assert.equal(qwen.modesVerified, false, "Qwen's tools menu is not a reasoning mode menu");
+
+  const perplexity = adapters.verificationForScan(adapters.PROVIDERS.Perplexity, {
+    nativeControl: true,
+    rootMenuOpened: true,
+    rootMenuComplete: true,
+    secondaryControlSeparate: true,
+    secondaryNativeControl: true,
+    secondaryMenuOpened: true,
+    secondaryMenuComplete: true,
+    effortsObserved: false,
+    modesObserved: true,
+    surfaces: []
+  });
+  assert.equal(perplexity.modelsVerified, true);
+  assert.equal(perplexity.modesVerified, true, "the Search workflow menu certifies its own axis");
+  assert.equal(perplexity.effortsVerified, false);
+
+  const partialQwen = adapters.verificationForScan(adapters.PROVIDERS.Qwen, {
+    nativeControl: true,
+    rootMenuOpened: true,
+    rootMenuComplete: true,
+    secondaryControlSeparate: true,
+    secondaryNativeControl: true,
+    secondaryMenuOpened: false,
+    effortsObserved: true,
+    surfaces: []
+  });
+  assert.equal(partialQwen.modelsVerified, true);
+  assert.equal(partialQwen.effortsVerified, false, "a failed secondary scan must retain effort fallbacks");
+
+  const deepSeek = adapters.verificationForScan(adapters.PROVIDERS.DeepSeek, {
+    nativeControl: true,
+    inlineModesObserved: true,
+    modesObserved: true,
+    togglesObserved: true,
+    surfaces: []
+  });
+  assert.equal(deepSeek.modesVerified, true);
+  assert.equal(deepSeek.primaryOptionsVerified, true);
 });
 
 test("current fallback catalogs reflect the signed-in audit", () => {
   assert.deepEqual(
     Array.from(adapters.PROVIDERS.ChatGPT.models.map((model) => model.label)),
-    ["GPT-5.6 Sol", "GPT-5.5"]
+    ["GPT-5.6 Sol", "GPT-5.5", "GPT-5.4", "GPT-5.3", "o3"]
   );
   const chatgpt = adapters.PROVIDERS.ChatGPT.models[0];
   const extraHigh = chatgpt.efforts.find((effort) => effort.label === "Extra High");
@@ -289,9 +460,10 @@ test("current fallback catalogs reflect the signed-in audit", () => {
 
   assert.deepEqual(
     Array.from(adapters.PROVIDERS.Claude.models.map((model) => model.label)),
-    ["Fable 5", "Opus 4.8", "Sonnet 5", "Haiku 4.5"]
+    ["Fable 5", "Opus 4.8", "Sonnet 5", "Haiku 4.5", "Opus 4.7", "Opus 4.6", "Opus 3", "Sonnet 4.6"]
   );
   assert.equal(adapters.PROVIDERS.Claude.models[0].toggle, "Extended");
+  assert.deepEqual(Array.from(adapters.PROVIDERS.Claude.models[0].efforts), ["Low", "Medium", "High", "Extra High", "Max"]);
 
   const geminiPro = adapters.PROVIDERS.Gemini.models.find((model) => model.label === "Gemini 3.1 Pro");
   assert.equal(geminiPro.minTier, "Free");
@@ -308,6 +480,7 @@ test("current fallback catalogs reflect the signed-in audit", () => {
     ["Fast", "Auto", "Expert", "Heavy"]
   );
   assert.equal(adapters.PROVIDERS.Grok.defaultModel.label, "Grok");
+  assert.deepEqual(Array.from(adapters.PROVIDERS.Grok.toggles), []);
 
   // DeepSeek: no invented V4 model names.
   assert.deepEqual(Array.from(adapters.PROVIDERS.DeepSeek.models.map((model) => model.label)), ["DeepSeek"]);
@@ -319,6 +492,10 @@ test("current fallback catalogs reflect the signed-in audit", () => {
     ["Best", "Sonar 2", "GPT-5.6 Terra", "GPT-5.6 Sol", "Gemini 3.1 Pro", "Claude Sonnet 5",
       "Claude Opus 4.8", "GLM 5.2", "Kimi K2.6", "Grok 4.5", "Nemotron 3 Ultra"]
   );
+  assert.deepEqual(
+    Array.from(adapters.PROVIDERS.Perplexity.modes),
+    ["Search", "Deep Research", "Model council", "Learn step by step"]
+  );
 
   assert.equal(adapters.PROVIDERS.Qwen.models.length, 16);
   assert.deepEqual(Array.from(adapters.PROVIDERS.Qwen.models.map((model) => model.label)).slice(0, 2), ["Qwen3.7-Plus", "Qwen3.7-Max"]);
@@ -326,7 +503,8 @@ test("current fallback catalogs reflect the signed-in audit", () => {
   assert.deepEqual(Array.from(adapters.PROVIDERS.Qwen.effortLabels), ["Auto", "Thinking", "Fast"]);
 
   assert.deepEqual(Array.from(adapters.PROVIDERS.Kimi.models.map((model) => model.label)), ["K3", "K3 Swarm", "K2.6"]);
-  assert.ok(adapters.PROVIDERS.Kimi.effortLabels.includes("Standard"));
+  assert.deepEqual(Array.from(adapters.PROVIDERS.Kimi.effortLabels), ["Standard", "High", "Max"]);
+  assert.deepEqual(Array.from(adapters.PROVIDERS.Kimi.toggles), []);
   assert.deepEqual(Array.from(adapters.PROVIDERS.Kimi.tiers), ["Adagio", "Moderato", "Allegretto", "Allegro", "Vivace"]);
   assert.deepEqual(Array.from(adapters.PROVIDERS.Grok.tiers), ["Free", "SuperGrok Lite", "SuperGrok", "SuperGrok Heavy"]);
   assert.equal(Object.keys(adapters.PROVIDERS).filter((name) => name !== "AI").length, 14);
@@ -335,11 +513,15 @@ test("current fallback catalogs reflect the signed-in audit", () => {
 test("capability cache is release-scoped and sanitized", () => {
   const snapshot = {
     schemaVersion: adapters.CAPABILITY_SCHEMA_VERSION,
-    extensionVersion: "1.6.0",
+    extensionVersion: "1.7.0",
     provider: "Claude",
     scanned: true,
     nativeControl: true,
-    optionsVerified: true,
+    modelsVerified: false,
+    effortsVerified: true,
+    togglesVerified: true,
+    primaryOptionsVerified: false,
+    optionsVerified: false,
     modelSelector: true,
     effortSelector: true,
     models: ["Opus 4", "Opus 4.8", "Sonnet 5"],
@@ -349,16 +531,19 @@ test("capability cache is release-scoped and sanitized", () => {
     modelBadges: { "Opus 4.8": ["Max", "Bogus"] },
     voiceAvailable: true
   };
-  assert.equal(adapters.sanitizeCapabilitySnapshot("Claude", { ...snapshot, schemaVersion: 3 }, "1.6.0"), null);
+  assert.equal(adapters.sanitizeCapabilitySnapshot("Claude", { ...snapshot, schemaVersion: 3 }, "1.7.0"), null);
   assert.equal(adapters.sanitizeCapabilitySnapshot("Claude", snapshot, "1.5.0"), null);
-  assert.equal(adapters.sanitizeCapabilitySnapshot("Gemini", snapshot, "1.6.0"), null, "provider mismatch invalidates");
-  const accepted = adapters.sanitizeCapabilitySnapshot("Claude", snapshot, "1.6.0");
+  assert.equal(adapters.sanitizeCapabilitySnapshot("Gemini", snapshot, "1.7.0"), null, "provider mismatch invalidates");
+  const accepted = adapters.sanitizeCapabilitySnapshot("Claude", snapshot, "1.7.0");
   assert.deepEqual(Array.from(accepted.models), ["Opus 4.8", "Sonnet 5"]);
   assert.deepEqual(Array.from(accepted.efforts), ["High"]);
   assert.deepEqual(Array.from(accepted.toggles), ["Extended"]);
   assert.deepEqual({ ...accepted.toggleStates }, { Extended: true });
   assert.deepEqual(JSON.parse(JSON.stringify(accepted.modelBadges)), { "Opus 4.8": ["Max"] });
   assert.equal(accepted.selectorKind, "model");
+  assert.equal(accepted.modelsVerified, false);
+  assert.equal(accepted.effortsVerified, true);
+  assert.equal(accepted.optionsVerified, false, "effort verification cannot certify the model list");
 });
 
 test("conversations dedupe by stable id and canonical url", () => {

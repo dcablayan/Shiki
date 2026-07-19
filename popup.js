@@ -131,7 +131,13 @@ function setFreshness(kind, label) {
 
 function describeControls(capabilities) {
   const availability = ADAPTERS?.availabilityFor ? ADAPTERS.availabilityFor(capabilities) : "unknown";
-  if (availability === "confirmed") return t("popupControlsFound");
+  if (availability === "confirmed") {
+    const config = ADAPTERS?.PROVIDERS?.[capabilities?.provider] || {};
+    const incompleteSecondary = ((config.effortLabels || []).length > 0 && capabilities.effortsVerified !== true)
+      || ((config.toggles || []).length > 0 && capabilities.togglesVerified !== true)
+      || ((config.modes || []).length > 0 && capabilities.modesVerified !== true);
+    return incompleteSecondary ? t("popupControlsUncertain") : t("popupControlsFound");
+  }
   if (availability === "uncertain") return t("popupControlsUncertain");
   if (availability === "unavailable") return t("popupControlsNotFound");
   return t("popupControlsUnknown");
@@ -171,7 +177,27 @@ function renderDetection(page, diagnostics) {
       ? (mode || model || "—")
       : [model, mode && mode !== model ? mode : ""].filter(Boolean).join(" · ") || "—";
   }
-  if (dControls) dControls.textContent = capabilities ? describeControls(capabilities) : "—";
+  if (dControls) {
+    if (!capabilities) {
+      dControls.textContent = "—";
+      dControls.removeAttribute("title");
+    } else {
+      const counts = [];
+      const primary = selectorKind === "mode" ? (capabilities.modes || []) : (capabilities.models || []);
+      if (primary.length) counts.push(`${primary.length} ${selectorKind === "mode" ? t("menuModes") : dModelLabel?.textContent || t("popupModel")}`);
+      if ((capabilities.efforts || []).length) counts.push(`${capabilities.efforts.length} ${t("menuReasoning")}`);
+      if ((capabilities.toggles || []).length) counts.push(`${capabilities.toggles.length} ${t("menuFeatures")}`);
+      dControls.textContent = [describeControls(capabilities), ...counts].join(" · ");
+      const inventory = [
+        ...(capabilities.models || []),
+        ...(capabilities.modes || []),
+        ...(capabilities.efforts || []),
+        ...(capabilities.toggles || [])
+      ];
+      if (inventory.length) dControls.title = inventory.join(" · ");
+      else dControls.removeAttribute("title");
+    }
+  }
 
   if (diagnostics && diagnostics.routeSupported === false) {
     setFreshness("unsupported", t("popupFreshUnsupported"));

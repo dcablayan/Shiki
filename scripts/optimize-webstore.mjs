@@ -86,7 +86,7 @@ const adapterChecks = [
   ["providerForHost", ["www.kimi.com"]],
   ["recognizeModels", ["ChatGPT", ["GPT-5.5", "GPT-5.6 Sol"]]],
   ["recognizeModels", ["Qwen", ["Qwen3.6 Max Preview"]]],
-  ["recognizeEfforts", ["Kimi", ["Instant", "Agent Swarm"]]],
+  ["recognizeEfforts", ["Kimi", ["Standard", "High"]]],
   ["modelOptionScore", ["Gemini 3.1 Pro", "3.1 Pro Advanced math and code"]],
   ["inferPlan", ["ChatGPT", { modelSelector: true, efforts: ["Extra High"], texts: [] }]]
 ];

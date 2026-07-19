@@ -28,18 +28,18 @@ test("all manifest host lists are identical", () => {
   assert.deepEqual(resourceMatches, manifest.host_permissions.slice().sort());
 });
 
-test("v1.6 release metadata is internally consistent", () => {
+test("v1.7 release metadata is internally consistent", () => {
   const readme = read("README.md");
-  assert.equal(manifest.version, "1.6.0");
+  assert.equal(manifest.version, "1.7.0");
   assert.equal(pkg.version, manifest.version);
   assert.equal(lock.version, manifest.version);
   assert.equal(lock.packages[""].version, manifest.version);
-  assert.match(readme, /GitHub%20release-v1\.6\.0/);
-  assert.match(readme, /releases\/download\/v1\.6\.0\/shiki-chrome-webstore-v1\.6\.0\.zip/);
-  assert.match(readme, /## What's New In 1\.6\.0/);
-  assert.doesNotMatch(readme, /## What's New In 1\.[0-5]/);
-  assert.match(read("docs/chrome-webstore-listing.md"), /Candidate version:\s*\n\s*1\.6\.0/);
-  assert.match(read("docs/chrome-webstore-prep.md"), /Next candidate: `1\.6\.0`/);
+  assert.match(readme, /GitHub%20release-v1\.7\.0/);
+  assert.match(readme, /releases\/download\/v1\.7\.0\/shiki-chrome-webstore-v1\.7\.0\.zip/);
+  assert.match(readme, /## What's New In 1\.7\.0/);
+  assert.doesNotMatch(readme, /## What's New In 1\.[0-6]/);
+  assert.match(read("docs/chrome-webstore-listing.md"), /Candidate version:\s*\n\s*1\.7\.0/);
+  assert.match(read("docs/chrome-webstore-prep.md"), /Next candidate: `1\.7\.0`/);
 });
 
 test("manifest hosts exactly match provider adapters", () => {

@@ -349,5 +349,8 @@
   },
   "menuFeatures": {
     "message": "Recursos"
+  },
+  "menuNotConfirmed": {
+    "message": "Não está no menu atual"
   }
 }

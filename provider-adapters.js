@@ -1,9 +1,10 @@
 (function (root) {
   "use strict";
 
-  // v4: models, operating modes, reasoning levels, feature toggles, product
-  // surfaces, tools, and plan restrictions are represented as separate concepts.
-  const CAPABILITY_SCHEMA_VERSION = 4;
+  // v5 made each option category carry its own verification state. v6 added
+  // custom role-less popup support; v7 rejects scans contaminated by unrelated
+  // persistent dialogs or pre-opened menus.
+  const CAPABILITY_SCHEMA_VERSION = 7;
 
   // Menu rows can decorate a model name with a plan/rollout badge. Those badges
   // are metadata about availability, never part of the model identity.
@@ -24,7 +25,10 @@
       // GPT-5.6 Sol / GPT-5.5 / legacy entries.
       models: [
         { label: "GPT-5.6 Sol", minTier: "Free", efforts: ["Instant", { label: "Medium", minTier: "Plus" }, { label: "High", minTier: "Plus" }, { label: "Extra High", minTier: "Pro" }, { label: "Pro", minTier: "Pro" }], default: "Instant" },
-        { label: "GPT-5.5", minTier: "Free", efforts: ["Instant"], default: "Instant" }
+        { label: "GPT-5.5", minTier: "Free", efforts: ["Instant"], default: "Instant" },
+        { label: "GPT-5.4", minTier: "Pro", efforts: ["Instant"], default: "Instant" },
+        { label: "GPT-5.3", minTier: "Pro", efforts: ["Instant"], default: "Instant" },
+        { label: "o3", minTier: "Pro", efforts: ["Instant"], default: "Instant" }
       ],
       modes: [],
       effortLabels: ["Instant", "Medium", "High", "Extra High", "Pro"],
@@ -48,10 +52,14 @@
       tiers: ["Free", "Pro", "Max"],
       defaultModel: { id: "sonnet-5", label: "Sonnet 5" },
       models: [
-        { label: "Fable 5", minTier: "Pro", efforts: [], toggle: "Extended", toggleDefault: true },
-        { label: "Opus 4.8", minTier: "Pro", efforts: [], toggle: "Extended", toggleDefault: true },
-        { label: "Sonnet 5", minTier: "Free", efforts: [], toggle: "Extended" },
-        { label: "Haiku 4.5", minTier: "Pro", efforts: [], toggle: "Extended" }
+        { label: "Fable 5", minTier: "Pro", efforts: ["Low", "Medium", "High", "Extra High", "Max"], toggle: "Extended", toggleDefault: true },
+        { label: "Opus 4.8", minTier: "Pro", efforts: ["Low", "Medium", "High", "Extra High", "Max"], toggle: "Extended", toggleDefault: true },
+        { label: "Sonnet 5", minTier: "Free", efforts: ["Low", "Medium", "High", "Extra High", "Max"], toggle: "Extended" },
+        { label: "Haiku 4.5", minTier: "Pro", efforts: ["Low", "Medium", "High", "Extra High", "Max"], toggle: "Extended" },
+        { label: "Opus 4.7", minTier: "Pro", efforts: ["Low", "Medium", "High", "Extra High", "Max"], toggle: "Extended" },
+        { label: "Opus 4.6", minTier: "Pro", efforts: ["Low", "Medium", "High", "Extra High", "Max"], toggle: "Extended" },
+        { label: "Opus 3", minTier: "Pro", efforts: ["Low", "Medium", "High", "Extra High", "Max"], toggle: "Extended" },
+        { label: "Sonnet 4.6", minTier: "Pro", efforts: ["Low", "Medium", "High", "Extra High", "Max"], toggle: "Extended" }
       ],
       modes: [],
       effortLabels: ["Low", "Medium", "High", "Extra High", "Max"],
@@ -101,7 +109,10 @@
       ],
       modes: ["Fast", "Auto", { label: "Expert", minTier: "SuperGrok" }, { label: "Heavy", minTier: "SuperGrok Heavy" }],
       effortLabels: [],
-      toggles: ["Search"],
+      // The July 2026 composer has no search toggle. The only visible
+      // "Search" control is the global sidebar search, which must not be
+      // advertised as a per-message capability.
+      toggles: [],
       surfaces: [],
       tools: [],
       aliases: {},
@@ -170,7 +181,9 @@
         { label: "Grok 4.5", minTier: "Pro", efforts: [] },
         { label: "Nemotron 3 Ultra", minTier: "Pro", efforts: [] }
       ],
-      modes: ["Search", "Research", "Labs"],
+      // Separate composer menu, live-verified 2026-07-18. These are search
+      // workflows, not model names and not the top-level Computer surface.
+      modes: ["Search", "Deep Research", "Model council", "Learn step by step"],
       effortLabels: [],
       toggles: [],
       surfaces: [],
@@ -315,15 +328,17 @@
       tiers: ["Adagio", "Moderato", "Allegretto", "Allegro", "Vivace"],
       defaultModel: { id: "kimi-k2.6", label: "K2.6" },
       catalogMatch: true,
-      // Thinking-effort ladder live-verified 2026-07-18: Standard (default) / High.
+      // Thinking-effort ladder live-verified 2026-07-18: Standard / High / Max.
       models: [
-        { label: "K3", minTier: "Adagio", efforts: ["Standard", "High"], default: "Standard" },
-        { label: "K3 Swarm", minTier: "Adagio", efforts: ["Standard", "High"], default: "Standard" },
-        { label: "K2.6", minTier: "Adagio", efforts: ["Standard", "High"], default: "Standard" }
+        { label: "K3", minTier: "Adagio", efforts: ["Standard", "High", "Max"], default: "Standard" },
+        { label: "K3 Swarm", minTier: "Adagio", efforts: ["Standard", "High", "Max"], default: "Standard" },
+        { label: "K2.6", minTier: "Adagio", efforts: ["Standard", "High", "Max"], default: "Standard" }
       ],
       modes: [],
-      effortLabels: ["Standard", "High"],
-      toggles: ["Web search"],
+      effortLabels: ["Standard", "High", "Max"],
+      // Kimi's current composer has no Web search switch; browsing is handled
+      // through tools/agent surfaces instead of an on/off composer toggle.
+      toggles: [],
       surfaces: ["Chat", "Kimi Work", "Kimi Code", "Kimi Claw"],
       tools: ["Slides", "Deep Research", "Websites", "Docs", "Sheets", "Swarm"],
       aliases: { "Kimi K3": "K3", "Kimi K3 Swarm": "K3 Swarm", "Kimi K2.6": "K2.6" },
@@ -360,6 +375,14 @@
       seen.add(key);
       return true;
     });
+  }
+
+  // Preserve live observations first. Only a category-specific exhaustive scan
+  // is allowed to suppress its fallback; partial scans merge the known catalog
+  // so one captured option cannot collapse a richer native menu.
+  function mergeCapabilityOptions(active, detected, fallback, verified) {
+    const observed = unique([...(active || []), ...(detected || [])]);
+    return verified === true ? observed : unique([...observed, ...(fallback || [])]);
   }
 
   function providerForHost(hostname) {
@@ -432,6 +455,27 @@
     return found;
   }
 
+  // Catalog-backed providers still receive new rollout rows before Shiki's
+  // fallback catalog is updated. Recognize conservative, model-shaped labels
+  // from otherwise-unmatched rows so the live page can extend the catalog.
+  function uncataloguedModelFor(provider, row) {
+    let match = null;
+    if (provider === "Qwen") {
+      match = normalizeOption(row).match(/\bQwen[0-9]+(?:\.[0-9]+)*(?:[-\s](?:Max|Plus|Flash|Omni|Coder|VL|Preview|[0-9]+B|A[0-9]+B|[0-9]{4}))*/i);
+    } else if (provider === "Kimi") {
+      match = normalizeOption(row).match(/\b(?:Kimi\s+)?K[0-9]+(?:\.[0-9]+)*(?:\s+Swarm)?(?![0-9.])/i);
+    } else if (provider === "Perplexity") {
+      match = normalizeOption(row).match(/\b(?:Sonar(?:\s+[0-9]+(?:\.[0-9]+)?)?|GPT[-\s]?[0-9]+(?:\.[0-9]+)*(?:\s+(?:Sol|Terra|Luna))?|Claude\s+(?:Fable|Opus|Sonnet|Haiku)\s+[0-9]+(?:\.[0-9]+)*|Gemini\s+[0-9]+(?:\.[0-9]+)*\s+(?:Pro|Flash(?:[-\s]Lite)?)|Grok\s+[0-9]+(?:\.[0-9]+)*|DeepSeek[-\s]?V?[0-9]+(?:\.[0-9]+)*|Qwen[0-9.]+(?:[-\s][A-Za-z0-9]+)*|Kimi\s+K?[0-9.]+|GLM\s+[0-9.]+|Nemotron\s+[0-9]+(?:\s+[A-Za-z0-9]+)?)\b/i);
+    }
+    if (!match) return "";
+    const value = normalizeOption(match[0]);
+    if (provider === "Kimi") return value.replace(/^Kimi\s+/i, "");
+    if (provider === "Qwen") return value.replace(/\s+/g, "-");
+    return value
+      .replace(/^GPT\s+/i, "GPT-")
+      .replace(/^Claude\s+(?=Fable|Opus|Sonnet|Haiku)/i, "Claude ");
+  }
+
   // Match menu rows against the provider's known catalog + aliases. Used for
   // providers whose native menus mix vendor names, badges, and descriptions
   // (Perplexity, Qwen, Kimi). Returns [{ label, badges }] in catalog order.
@@ -451,8 +495,10 @@
         if (!candidateCompact || !rowCompact.includes(candidateCompact)) return;
         if (!best || candidateCompact.length > compact(best).length) best = candidate;
       });
-      if (!best) return;
-      const label = resolveModelAlias(provider, best);
+      const label = best
+        ? resolveModelAlias(provider, best)
+        : uncataloguedModelFor(provider, row);
+      if (!label) return;
       const badges = optionBadgesFor(row, label);
       const existing = found.get(label) || [];
       found.set(label, unique([...existing, ...badges]));
@@ -617,6 +663,79 @@
     return states;
   }
 
+  function isCapabilitySubmenu(kind, text, hasSubmenu = false) {
+    const value = normalizeOption(text);
+    if (kind === "models") {
+      const navigationRow = /^(?:more|legacy|other|older)\s+models?\b|^expand\s+more\b/i.test(value);
+      return navigationRow || (hasSubmenu
+        && /gpt[-\s]?\d|fable|opus|sonnet|haiku|gemini|grok|deepseek|sonar|qwen|kimi|muse\s+spark|vibe|chat styles?|pipsqueak|dynamic|\bo\d\b|models?|bots?/i.test(value));
+    }
+    return /^(?:effort|thinking\s+(?:level|effort)|reasoning)\b/i.test(value);
+  }
+
+  // Decide whether a dialog's own text contains provider capability controls.
+  // This lets the content probe ignore unrelated persistent dialogs (cookie
+  // consent, sign-in, onboarding) without banning providers that legitimately
+  // render a model picker inside a dialog-shaped surface.
+  function capabilityEvidenceForText(provider, text) {
+    const value = normalizeOption(text);
+    if (!value) return false;
+    const values = [value];
+    if (recognizeModels(provider, values).length) return true;
+    if (recognizeModes(provider, values).length) return true;
+    if (recognizeEfforts(provider, values).length) return true;
+    if (recognizeToggles(provider, values).length) return true;
+    return isCapabilitySubmenu("models", value, false)
+      || isCapabilitySubmenu("effort", value, false)
+      || /^(?:models?|bots?|chat styles?|assistants?)\b/i.test(value);
+  }
+
+  // Convert probe evidence into independent verification flags. This is kept
+  // pure so the failure mode that prompted per-category verification is directly testable.
+  function verificationForScan(config, evidence = {}) {
+    const selectorKind = config?.selectorKind || "model";
+    const modelSelectorKind = ["model", "bot", "style", "assistant"].includes(selectorKind);
+    const modelsVerified = evidence.nativeControl === true
+      && evidence.rootMenuOpened === true && evidence.rootMenuComplete === true
+      && modelSelectorKind
+      && (evidence.modelSubmenuRequired !== true
+        || (evidence.modelSubmenuOpened === true && evidence.modelSubmenuComplete === true));
+    const secondaryMenuOpened = evidence.secondaryControlSeparate === true
+      ? evidence.secondaryMenuOpened === true
+      : evidence.rootMenuOpened === true;
+    const secondaryMenuComplete = evidence.secondaryControlSeparate === true
+      ? evidence.secondaryMenuComplete === true
+      : evidence.rootMenuComplete === true;
+    const secondaryNativeControl = evidence.secondaryControlSeparate === true
+      ? evidence.secondaryNativeControl === true
+      : evidence.nativeControl === true;
+    const modesVerified = evidence.inlineModesObserved === true
+      || (evidence.modesObserved === true
+        && (selectorKind === "mode"
+          ? evidence.nativeControl === true && evidence.rootMenuOpened === true && evidence.rootMenuComplete === true
+          : secondaryNativeControl && secondaryMenuOpened && secondaryMenuComplete));
+    const effortsVerified = secondaryNativeControl
+      && secondaryMenuOpened && secondaryMenuComplete
+      && evidence.effortsObserved === true
+      && (evidence.effortSubmenuRequired !== true
+        || (evidence.effortSubmenuOpened === true && evidence.effortSubmenuComplete === true));
+    const togglesVerified = (config?.toggles || []).length === 0 || evidence.togglesObserved === true;
+    const expectedSurfaces = (config?.surfaces || []).map(optionLabel);
+    const observedSurfaces = evidence.surfaces || [];
+    const surfacesVerified = expectedSurfaces.length === 0
+      || expectedSurfaces.every((label) => observedSurfaces.includes(label));
+    const primaryOptionsVerified = selectorKind === "mode" ? modesVerified : modelsVerified;
+    return {
+      modelsVerified,
+      modesVerified,
+      effortsVerified,
+      togglesVerified,
+      surfacesVerified,
+      primaryOptionsVerified,
+      optionsVerified: primaryOptionsVerified
+    };
+  }
+
   function explicitPlan(provider, values) {
     const config = PROVIDERS[provider] || PROVIDERS.AI;
     const joined = (values || []).map(normalizeOption).join("\n");
@@ -719,8 +838,26 @@
   function availabilityFor(snapshot) {
     if (!snapshot || typeof snapshot !== "object" || !snapshot.scanned) return "unknown";
     if (snapshot.nativeControl === false) return "unavailable";
-    if (snapshot.optionsVerified) return "confirmed";
+    const primaryVerified = snapshot.primaryOptionsVerified === true
+      || snapshot.optionsVerified === true;
+    if (primaryVerified) return "confirmed";
     return "uncertain";
+  }
+
+  // Whether an individual option is supported by live evidence. An incomplete
+  // scan may still merge catalog fallbacks for visibility, but catalog-only
+  // rows must not masquerade as confirmed clickable native choices.
+  function liveOptionStatus(snapshot, kind, label, activeLabel = "") {
+    const axis = ["models", "modes", "efforts", "toggles"].includes(kind) ? kind : "models";
+    const verifiedKey = `${axis}Verified`;
+    if (snapshot?.[verifiedKey] === true) return "confirmed";
+    const target = normalizeOption(label).toLowerCase();
+    const active = normalizeOption(activeLabel).toLowerCase();
+    if (target && active === target) return "confirmed";
+    const observed = Array.isArray(snapshot?.[axis]) ? snapshot[axis] : [];
+    return observed.some((value) => normalizeOption(value).toLowerCase() === target)
+      ? "confirmed"
+      : "unverified";
   }
 
   // Freshness class for a snapshot, given the caller's TTL.
@@ -784,8 +921,14 @@
     const surfaceLabels = (config.surfaces || []).map(optionLabel);
     const surfaces = unique(snapshot.surfaces || []).filter((label) => surfaceLabels.includes(label));
     const nativeControl = snapshot.nativeControl === true || snapshot.modelSelector === true;
-    const optionsVerified = snapshot.optionsVerified === true
-      && (models.length > 1 || modes.length > 0 || efforts.length > 0 || toggles.length > 0);
+    const modelsVerified = snapshot.modelsVerified === true;
+    const modesVerified = snapshot.modesVerified === true;
+    const effortsVerified = snapshot.effortsVerified === true;
+    const togglesVerified = snapshot.togglesVerified === true;
+    const surfacesVerified = snapshot.surfacesVerified === true;
+    const primaryOptionsVerified = config.selectorKind === "mode"
+      ? modesVerified
+      : modelsVerified;
     return {
       ...snapshot,
       provider,
@@ -800,7 +943,15 @@
       toggleStates,
       modelBadges,
       nativeControl,
-      optionsVerified,
+      modelsVerified,
+      modesVerified,
+      effortsVerified,
+      togglesVerified,
+      surfacesVerified,
+      primaryOptionsVerified,
+      // Kept as a compatibility/readability alias for popup diagnostics. Unlike
+      // v4 it now means the provider's primary selector category was verified.
+      optionsVerified: primaryOptionsVerified,
       activeMode: modes.includes(snapshot.activeMode) ? snapshot.activeMode : "",
       surfaces,
       activeSurface: surfaces.includes(snapshot.activeSurface) ? snapshot.activeSurface : "",
@@ -824,14 +975,19 @@
     recognizeToggles,
     recognizeToggleStates,
     recognizeSurfaces,
+    isCapabilitySubmenu,
+    capabilityEvidenceForText,
+    verificationForScan,
     resolveModelAlias,
     sanitizeModelLabels,
     sanitizeCapabilitySnapshot,
     inferPlan,
     availabilityFor,
+    liveOptionStatus,
     freshnessFor,
     canonicalConversationId,
     modelOptionScore,
+    mergeCapabilityOptions,
     unique
   });
 })(typeof globalThis !== "undefined" ? globalThis : window);
