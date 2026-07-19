@@ -111,8 +111,8 @@ test("normalizes effort aliases", () => {
     ["Low", "Extra High", "Max"]
   );
   assert.deepEqual(
-    Array.from(adapters.recognizeEfforts("Kimi", ["Standard", "Instant"])),
-    ["Standard", "Instant"]
+    Array.from(adapters.recognizeEfforts("Kimi", ["Thinking effortStandard", "High"])),
+    ["Standard", "High"]
   );
   assert.deepEqual(
     Array.from(adapters.recognizeEfforts("Qwen", ["Auto", "Thinking", "Fast"])),

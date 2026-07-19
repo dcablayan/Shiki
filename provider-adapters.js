@@ -306,13 +306,14 @@
       tiers: ["Adagio", "Moderato", "Allegretto", "Allegro", "Vivace"],
       defaultModel: { id: "kimi-k2.6", label: "K2.6" },
       catalogMatch: true,
+      // Thinking-effort ladder live-verified 2026-07-18: Standard (default) / High.
       models: [
-        { label: "K3", minTier: "Adagio", efforts: ["Standard", "Instant", "Thinking"], default: "Standard" },
-        { label: "K3 Swarm", minTier: "Adagio", efforts: ["Standard"], default: "Standard" },
-        { label: "K2.6", minTier: "Adagio", efforts: ["Standard", "Instant", "Thinking"], default: "Standard" }
+        { label: "K3", minTier: "Adagio", efforts: ["Standard", "High"], default: "Standard" },
+        { label: "K3 Swarm", minTier: "Adagio", efforts: ["Standard", "High"], default: "Standard" },
+        { label: "K2.6", minTier: "Adagio", efforts: ["Standard", "High"], default: "Standard" }
       ],
       modes: [],
-      effortLabels: ["Standard", "Instant", "Thinking"],
+      effortLabels: ["Standard", "High"],
       toggles: ["Web search"],
       surfaces: ["Chat", "Kimi Work", "Kimi Code", "Kimi Claw"],
       tools: ["Slides", "Deep Research", "Websites", "Docs", "Sheets", "Swarm"],
