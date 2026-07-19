@@ -337,5 +337,8 @@
   },
   "popupCacheAge": {
     "message": "$1秒前にスキャン"
+  },
+  "switchSurface": {
+    "message": "プロダクトサーフェスを切り替え"
   }
 }

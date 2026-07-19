@@ -686,6 +686,36 @@
       display: none;
     }
 
+    /* Product-surface switcher (ChatGPT Chat/Work, Claude Chat/Cowork).
+       Hidden until the host page exposes a surface radio pair. */
+    .surface-title-button {
+      height: 28px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      border-radius: 14px;
+      padding: 0 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #3c4043;
+      background: #edf2f8;
+    }
+
+    .surface-title-button:hover,
+    .surface-title-button.is-active {
+      background: #d3e3fd;
+    }
+
+    .surface-title-button[hidden] {
+      display: none;
+    }
+
+    .surface-title-button .icon {
+      width: 14px;
+      height: 14px;
+      color: #5f6368;
+    }
+
     .tabs-title-row {
       height: 36px;
       display: flex;
@@ -1845,6 +1875,10 @@
               <span class="control-label">GPT-5.6 Sol</span>
               <span class="model-tier-flag" data-model-tier-flag hidden aria-hidden="true"></span>
               <svg class="icon"><use href="#i-chevron-down"/></svg>
+            </button>
+            <button class="surface-title-button" data-action="select-surface" hidden aria-label="Switch product surface" data-i18n-aria-label="switchSurface">
+              <span class="control-label">Chat</span>
+              <svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
             </button>
             <button class="add-tab" data-action="select-effort" data-effort-level="high" aria-label="Effort: High" title="Effort: High"><span class="control-label sr-only">High</span><span aria-hidden="true">+</span></button>
           </div>

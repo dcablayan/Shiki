@@ -337,5 +337,8 @@
   },
   "popupCacheAge": {
     "message": "$1초 전 검색됨"
+  },
+  "switchSurface": {
+    "message": "제품 서피스 전환"
   }
 }

@@ -3278,6 +3278,42 @@
     window.setTimeout(attempt, 220);
   }
 
+  // Switch the host's product surface (ChatGPT Chat/Work, Claude Chat/Cowork):
+  // click the segmented radio whose accessible text matches the requested
+  // surface. Only checked-state radio/tab/pressed controls qualify, so sidebar
+  // links to other products are never clicked.
+  function switchSurface(label) {
+    if (!label) return;
+    const target = normOption(label);
+    let control = null;
+    try {
+      document.querySelectorAll('[role="radio"], [role="tab"], button[aria-pressed]').forEach((el) => {
+        if (control || !isElementVisible(el)) return;
+        const text = cleanText(`${el.getAttribute("aria-label") || ""} ${el.textContent || ""}`);
+        if (!text || text.length > 40 || normOption(text) !== target) return;
+        control = el;
+      });
+    } catch {
+      /* selector drift */
+    }
+    if (!control) {
+      notifySkin("selection-result", { control: "surface", ok: false, reason: "selector-not-found", label });
+      postState();
+      return;
+    }
+    const checked = control.getAttribute("aria-checked") === "true"
+      || control.getAttribute("aria-pressed") === "true"
+      || control.getAttribute("data-state") === "on"
+      || control.getAttribute("aria-selected") === "true";
+    if (!checked) control.click();
+    notifySkin("selection-result", { control: "surface", ok: true, label });
+    // A surface change swaps the whole product area: invalidate and rescan.
+    lastCapabilityScan = 0;
+    cacheStats.invalidations += 1;
+    window.setTimeout(() => discoverCapabilities(true), 800);
+    pushSyncs();
+  }
+
   function startVoice() {
     const control = findVoiceControl();
     if (!control) {
@@ -3320,6 +3356,7 @@
       // the host's reasoning control, best-effort.
       switchEffort(message.picked || message.label || message.effortLevel, message.toggle);
     }
+    if (message.type === "select-surface") switchSurface(message.label);
     if (message.type === "discover-capabilities") discoverCapabilities(true);
     if (message.type === "start-voice") startVoice();
     if (message.type === "toggle-docs-style") {

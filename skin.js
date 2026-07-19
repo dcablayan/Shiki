@@ -6,6 +6,7 @@
   const promptLine = document.querySelector(".prompt-line");
   const modelButton = document.querySelector('[data-action="select-model"]');
   const effortButton = document.querySelector('[data-action="select-effort"]');
+  const surfaceButton = document.querySelector('[data-action="select-surface"]');
   const conversationTitleTargets = document.querySelectorAll("[data-conversation-title]");
   const conversationList = document.querySelector("[data-conversation-list]");
   const chatSearch = document.querySelector("[data-chat-search]");
@@ -399,6 +400,23 @@
     effortButton.dataset.effortLevel = normLabel(currentEffortLabel);
   }
 
+  // Show the product-surface switcher (ChatGPT Chat/Work, Claude Chat/Cowork)
+  // only when the host page actually exposes a surface radio pair; label it
+  // with the active surface reported by the scan.
+  function syncSurfaceControl() {
+    if (!surfaceButton) return;
+    const capabilities = capabilitiesFor();
+    const surfaces = capabilities?.surfaces || [];
+    const show = surfaces.length > 1;
+    surfaceButton.hidden = !show;
+    if (!show) return;
+    const active = capabilities.activeSurface || surfaces[0];
+    const label = surfaceButton.querySelector(".control-label");
+    if (label && label.textContent !== active) label.textContent = active;
+    surfaceButton.title = `${currentProvider} surface: ${active}`;
+    surfaceButton.setAttribute("aria-label", `Switch ${currentProvider} surface. Current: ${active}`);
+  }
+
   // Reflect the selected model's plan availability onto the model control. The
   // host page is the source of truth, so a model above the selected tier is
   // still shown — we just surface a subtle amber flag + tooltip instead of
@@ -482,6 +500,7 @@
     detectedCapabilities = sanitized;
     syncEffortControl();
     syncModelAvailability();
+    syncSurfaceControl();
   }
 
   function loadTierPreference() {
@@ -1134,6 +1153,7 @@
     }
     syncEffortControl();
     syncModelAvailability();
+    syncSurfaceControl();
 
     if (typeof state.profileImage === "string") {
       applyProfileImage(state.profileImage);
@@ -2106,6 +2126,18 @@
       );
     }
 
+    if (action === "select-surface") {
+      flash(control);
+      const capabilities = capabilitiesFor();
+      const surfaces = capabilities?.surfaces || [];
+      if (surfaces.length < 2) return;
+      const active = capabilities.activeSurface || surfaces[0];
+      openMenu("left", surfaces, (item) => normLabel(item) === normLabel(active), (label) => {
+        if (normLabel(label) === normLabel(active)) return;
+        notifyHost("select-surface", { label });
+      });
+    }
+
     if (action === "switch-conversation") {
       selectConversation(control.dataset.conversationId);
       flash(control);
@@ -2261,7 +2293,8 @@
         if (toast) toast.classList.remove("is-visible");
       }
     } else if (message.type === "selection-result" && message.ok === false) {
-      const name = message.control === "effort" ? "reasoning option" : "model";
+      const name = message.control === "effort" ? "reasoning option"
+        : message.control === "surface" ? "surface switcher" : "model";
       showToast(message.reason === "selector-not-found"
         ? `The ${currentProvider} ${name} control is not available for this account.`
         : `Couldn't find “${message.label || name}” in the current ${currentProvider} menu.`);

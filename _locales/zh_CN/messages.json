@@ -337,5 +337,8 @@
   },
   "popupCacheAge": {
     "message": "$1 秒前扫描"
+  },
+  "switchSurface": {
+    "message": "切换产品界面"
   }
 }

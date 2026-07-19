@@ -337,5 +337,8 @@
   },
   "popupCacheAge": {
     "message": "analysé il y a $1 s"
+  },
+  "switchSurface": {
+    "message": "Changer de surface du produit"
   }
 }

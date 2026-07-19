@@ -337,5 +337,8 @@
   },
   "popupCacheAge": {
     "message": "$1 秒前掃描"
+  },
+  "switchSurface": {
+    "message": "切換產品介面"
   }
 }

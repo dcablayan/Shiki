@@ -337,5 +337,8 @@
   },
   "popupCacheAge": {
     "message": "verificado há $1 s"
+  },
+  "switchSurface": {
+    "message": "Alternar superfície do produto"
   }
 }

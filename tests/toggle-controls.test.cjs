@@ -28,3 +28,13 @@ test("the suggested shortcut avoids Chrome's bookmark-all-tabs binding", () => {
   assert.equal(manifest.commands["toggle-skin"].suggested_key.default, "Alt+Shift+D");
   assert.equal(manifest.commands["toggle-skin"].suggested_key.mac, "Alt+Shift+D");
 });
+
+test("surface switching is wired end to end", () => {
+  const content = read("content.js");
+  const skin = read("skin.js");
+  assert.match(content, /message\.type === "select-surface"/);
+  assert.match(content, /function switchSurface\(/);
+  assert.match(skin, /action === "select-surface"/);
+  assert.match(skin, /syncSurfaceControl\(\)/);
+  assert.match(read("index.html"), /data-action="select-surface"/);
+});

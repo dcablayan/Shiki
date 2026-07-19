@@ -337,5 +337,8 @@
   },
   "popupCacheAge": {
     "message": "vor $1 s gescannt"
+  },
+  "switchSurface": {
+    "message": "Produktbereich wechseln"
   }
 }

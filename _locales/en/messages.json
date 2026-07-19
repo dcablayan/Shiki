@@ -337,5 +337,8 @@
   },
   "popupCacheAge": {
     "message": "scanned $1 s ago"
+  },
+  "switchSurface": {
+    "message": "Switch product surface"
   }
 }
