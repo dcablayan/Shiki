@@ -16,12 +16,15 @@
       selectorLabel: "model",
       tiers: ["Free", "Go", "Plus", "Pro"],
       defaultModel: { id: "gpt-5.6-sol", label: "GPT-5.6 Sol" },
+      // Reasoning ladder live-verified on a Pro account 2026-07-18:
+      // Instant / Medium / High / Extra High / Pro (the old "Pro Standard" and
+      // "Pro Extended" labels are retired and alias onto "Pro").
       models: [
-        { label: "GPT-5.6 Sol", minTier: "Free", efforts: ["Instant", { label: "Medium", minTier: "Plus" }, { label: "High", minTier: "Plus" }, { label: "Extra High", minTier: "Pro" }, { label: "Pro Standard", minTier: "Pro" }, { label: "Pro Extended", minTier: "Pro" }], default: "Instant" },
+        { label: "GPT-5.6 Sol", minTier: "Free", efforts: ["Instant", { label: "Medium", minTier: "Plus" }, { label: "High", minTier: "Plus" }, { label: "Extra High", minTier: "Pro" }, { label: "Pro", minTier: "Pro" }], default: "Instant" },
         { label: "Instant 5.5", minTier: "Free", efforts: ["Instant"], default: "Instant" }
       ],
       modes: [],
-      effortLabels: ["Instant", "Medium", "High", "Extra High", "Pro Standard", "Pro Extended"],
+      effortLabels: ["Instant", "Medium", "High", "Extra High", "Pro"],
       toggles: [],
       surfaces: ["Chat", "Work"],
       tools: [],
@@ -536,8 +539,8 @@
     const aliased = (values || []).map((value) => {
       const c = String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
       if (c.startsWith("extrahigh") || c.startsWith("xhigh") || c === "extra") return "Extra High";
-      if (c.startsWith("prostandard")) return "Pro Standard";
-      if (c.startsWith("proextended")) return "Pro Extended";
+      // Retired ChatGPT labels alias onto the current single "Pro" level.
+      if (c.startsWith("prostandard") || c.startsWith("proextended")) return "Pro";
       return value;
     });
     return recognizeLabelled(config.effortLabels, aliased);
@@ -629,7 +632,7 @@
     const efforts = new Set((capabilities?.efforts || []).map((value) => normalizeOption(value).toLowerCase()));
     const modes = new Set((capabilities?.modes || []).map((value) => normalizeOption(value).toLowerCase()));
     if (provider === "ChatGPT") {
-      if (efforts.has("pro standard") || efforts.has("pro extended") || efforts.has("extra high")) {
+      if (efforts.has("pro") || efforts.has("extra high")) {
         return { label: "Pro", confidence: "high", source: "capabilities" };
       }
       if (capabilities?.modelSelector && (efforts.has("medium") || efforts.has("high"))) {

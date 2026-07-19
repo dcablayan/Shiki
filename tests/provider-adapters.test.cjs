@@ -103,8 +103,8 @@ test("matches branded model labels to provider menu rows without crossing versio
 
 test("normalizes effort aliases", () => {
   assert.deepEqual(
-    Array.from(adapters.recognizeEfforts("ChatGPT", ["Instant", "Extra high", "Pro Standard reasoning"])),
-    ["Instant", "Extra High", "Pro Standard"]
+    Array.from(adapters.recognizeEfforts("ChatGPT", ["Instant", "Extra high", "Pro", "Pro Standard reasoning"])),
+    ["Instant", "Extra High", "Pro"]
   );
   assert.deepEqual(
     Array.from(adapters.recognizeEfforts("Claude", ["Low", "xhigh", "Max"])),
