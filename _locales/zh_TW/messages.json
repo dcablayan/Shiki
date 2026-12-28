@@ -1,4 +1,22 @@
 {
+  "nativeControlUnavailable": {
+    "message": "無法開啟此頁面上的控制項。請在 Shiki 設定中重新掃描。"
+  },
+  "nativeOptionUnavailable": {
+    "message": "目前的 $2 選單中沒有「$1」。請嘗試其他選項或重新掃描。"
+  },
+  "startupLoading": {
+    "message": "正在準備文件"
+  },
+  "startupStillLoading": {
+    "message": "頁面仍在載入。準備就緒後，控制項將自動更新。"
+  },
+  "switchingModel": {
+    "message": "正在切換至 $1…"
+  },
+  "modelSwitchUnconfirmed": {
+    "message": "無法確認模型切換。請重試。"
+  },
   "extensionName": {
     "message": "Shiki AI 文件風格"
   },
@@ -61,6 +79,36 @@
   },
   "profilePicture": {
     "message": "個人資料相片"
+  },
+  "profileDisplayName": {
+    "message": "顯示名稱"
+  },
+  "profileNamePlaceholder": {
+    "message": "你"
+  },
+  "profileNameSaved": {
+    "message": "顯示名稱已儲存。"
+  },
+  "profileNameSaveFailed": {
+    "message": "無法儲存顯示名稱，請再試一次。"
+  },
+  "profileVoiceHint": {
+    "message": "語音畫面使用的名稱和頭像。"
+  },
+  "save": {
+    "message": "儲存"
+  },
+  "chat": {
+    "message": "聊天"
+  },
+  "closeChat": {
+    "message": "關閉聊天"
+  },
+  "editProfile": {
+    "message": "編輯個人資料"
+  },
+  "inCallMessages": {
+    "message": "通話訊息"
   },
   "change": {
     "message": "變更"
@@ -188,6 +236,12 @@
   "newChat": {
     "message": "新聊天"
   },
+  "automaticModelPlan": {
+    "message": "在 $2 方案中，$1 會自動選擇模型。"
+  },
+  "toggleSwitchUnconfirmed": {
+    "message": "無法確認「$1」的變更。請再試一次。"
+  },
   "selectModel": {
     "message": "選擇模型"
   },
@@ -211,6 +265,24 @@
   },
   "conversationDocument": {
     "message": "對話文件"
+  },
+  "sending": {
+    "message": "傳送中…"
+  },
+  "sendUnconfirmed": {
+    "message": "無法確認是否已傳送。請先檢查原始對話，再試一次。"
+  },
+  "sendUnavailable": {
+    "message": "無法存取訊息輸入框。請檢查對話後再試一次。"
+  },
+  "savingPreference": {
+    "message": "儲存中…"
+  },
+  "checkingPreference": {
+    "message": "正在檢查已儲存的設定…"
+  },
+  "preferenceFailed": {
+    "message": "無法儲存變更。請再試一次。"
   },
   "thinking": {
     "message": "思考中…"
@@ -341,6 +413,69 @@
   "switchSurface": {
     "message": "切換產品介面"
   },
+  "endVoiceToReturn": {
+    "message": "請結束語音對話後返回。"
+  },
+  "liveConversation": {
+    "message": "即時對話"
+  },
+  "returnToDocument": {
+    "message": "返回文件"
+  },
+  "nativeSkydive": {
+    "message": "Skydive"
+  },
+  "nativePersistent": {
+    "message": "持續模式"
+  },
+  "desktopSkydiveHelp": {
+    "message": "此頁面無法使用 Skydive。請在 ChatGPT 桌面應用程式中選取個人檔案旁的 Skydive。設定完成後，在 Mac 上也可以按 Control + 空白鍵開啟。"
+  },
+  "desktopPersistentHelp": {
+    "message": "此頁面無法使用持續模式。請在 ChatGPT 桌面應用程式的「設定 › 一般」中啟用此模式，選取 GPT-6.3 Astra，再選取推理滑桿旁的 ∞。"
+  },
+  "desktopDraftNote": {
+    "message": "聊天和草稿會保留在此瀏覽器中。"
+  },
+  "desktopClose": {
+    "message": "關閉"
+  },
+  "openDesktopChat": {
+    "message": "開啟桌面聊天"
+  },
+  "openDesktopSettings": {
+    "message": "開啟應用程式設定"
+  },
+  "persistentLocked": {
+    "message": "請先關閉持續模式再變更推理層級。"
+  },
+  "settingPending": {
+    "message": "請等 ChatGPT 確認變更後再傳送。"
+  },
+  "chatProReasoning": {
+    "message": "使用 GPT-6.3 Astra 的 Pro 推理"
+  },
+  "nativeFeaturesMenu": {
+    "message": "ChatGPT 功能"
+  },
+  "nativeHealth": {
+    "message": "健康"
+  },
+  "nativeYourDot": {
+    "message": "你的 dot"
+  },
+  "nativeInteractiveResponse": {
+    "message": "互動式回覆"
+  },
+  "nativeFeatureOpen": {
+    "message": "在 ChatGPT 中開啟"
+  },
+  "nativeFeatureUnavailable": {
+    "message": "此頁面無法使用此功能。"
+  },
+  "menuOlderModels": {
+    "message": "舊版模型"
+  },
   "menuModes": {
     "message": "模式"
   },
@@ -355,5 +490,11 @@
   },
   "menuUnverified": {
     "message": "未驗證"
+  },
+  "accountMenu": {
+    "message": "Shiki 設定"
+  },
+  "openSettingsFailed": {
+    "message": "請透過瀏覽器工具列中的擴充功能圖示開啟 Shiki。"
   }
 }

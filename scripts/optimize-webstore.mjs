@@ -7,7 +7,7 @@ import { transform } from "esbuild";
 const [root, stage] = process.argv.slice(2);
 if (!root || !stage) throw new Error("Usage: node optimize-webstore.mjs <root> <stage>");
 
-const jsFiles = ["background.js", "provider-adapters.js", "i18n.js", "content.js", "skin.js", "popup.js"];
+const jsFiles = ["background.js", "provider-adapters.js", "i18n.js", "chatgpt-controls.js", "meet-skin.js", "content.js", "skin.js", "popup.js"];
 const htmlFiles = ["index.html", "popup.html"];
 let sourceBytes = 0;
 let optimizedBytes = 0;
@@ -83,6 +83,9 @@ assert.deepEqual(
 );
 
 const adapterChecks = [
+  ["chatGPTBadge", ["6.3 Pro · XHigh"]],
+  ["chatGPTEffort", ["Extra High"]],
+  ["liveOnlyModel", ["ChatGPT", "GPT Ada"]],
   ["providerForHost", ["www.kimi.com"]],
   ["recognizeModels", ["ChatGPT", ["GPT-5.5", "GPT-5.6 Sol"]]],
   ["recognizeModels", ["Qwen", ["Qwen3.6 Max Preview"]]],

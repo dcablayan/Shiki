@@ -28,18 +28,21 @@ test("all manifest host lists are identical", () => {
   assert.deepEqual(resourceMatches, manifest.host_permissions.slice().sort());
 });
 
-test("v1.7.1 release metadata is internally consistent", () => {
+test("v3.0.0 release metadata is internally consistent", () => {
   const readme = read("README.md");
-  assert.equal(manifest.version, "1.7.1");
+  assert.equal(manifest.version, "3.0.0");
   assert.equal(pkg.version, manifest.version);
   assert.equal(lock.version, manifest.version);
   assert.equal(lock.packages[""].version, manifest.version);
-  assert.match(readme, /GitHub%20release-v1\.7\.1/);
-  assert.match(readme, /releases\/download\/v1\.7\.1\/shiki-chrome-webstore-v1\.7\.1\.zip/);
-  assert.match(readme, /## What's New In 1\.7\.1/);
+  const archive = `dist/shiki-chrome-webstore-v${manifest.version}.zip`;
+  assert.ok(readme.includes(`Upload%20candidate-v${manifest.version}`));
+  assert.ok(readme.includes(`## What's New In ${manifest.version}`));
+  for (const file of ["README.md", "docs/chrome-webstore-listing.md", "docs/chrome-webstore-prep.md"]) {
+    assert.ok(read(file).includes(archive), `${file} must point to the current package`);
+  }
   assert.doesNotMatch(readme, /## What's New In 1\.[0-6]/);
-  assert.match(read("docs/chrome-webstore-listing.md"), /Candidate version:\s*\n\s*1\.7\.1/);
-  assert.match(read("docs/chrome-webstore-prep.md"), /Next candidate: `1\.7\.1`/);
+  assert.match(read("docs/chrome-webstore-listing.md"), /Candidate version:\s*\n\s*3\.0\.0/);
+  assert.match(read("docs/chrome-webstore-prep.md"), /Next candidate: `3\.0\.0`/);
 });
 
 test("manifest hosts exactly match provider adapters", () => {
@@ -56,7 +59,7 @@ test("popup exposes every provider and no stale provider", () => {
 });
 
 test("shared adapter loads before provider consumers", () => {
-  assert.deepEqual(manifest.content_scripts[0].js.slice(0, 2), ["provider-adapters.js", "content.js"]);
+  assert.deepEqual(manifest.content_scripts[0].js, ["provider-adapters.js", "chatgpt-controls.js", "meet-skin.js", "content.js"]);
   assert.ok(read("index.html").indexOf('src="provider-adapters.js') < read("index.html").indexOf('src="skin.js'));
   assert.ok(read("index.html").indexOf('src="i18n.js') < read("index.html").indexOf('src="skin.js'));
   assert.ok(read("popup.html").indexOf('src="provider-adapters.js') < read("popup.html").indexOf('src="popup.js'));

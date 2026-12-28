@@ -31,7 +31,11 @@ Lapetus Software
 
 Candidate version:
 
-1.7.1
+3.0.0 (local upload candidate pending publication)
+
+Candidate archive:
+
+`dist/shiki-chrome-webstore-v3.0.0.zip`
 
 Homepage/support URL:
 
@@ -52,7 +56,8 @@ Core features:
 - Send prompts from the document composer through the AI site's real composer.
 - Preserve rich formatting for headings, lists, code blocks, links, quotes, tables, and images.
 - Attach images to supported AI chats from the document workspace.
-- Detect the provider controls available to the signed-in account and offer only the models, modes, bots, chat styles, and reasoning choices the page exposes; manual plan fallbacks remain available.
+- Read models, modes, bots, chat styles, and reasoning choices from the provider's own menus. Shiki labels additional choices as unverified during incomplete scans and lets you set a fallback plan.
+- Open available native chat features from Extensions. When a feature requires the desktop app, Shiki offers setup guidance and an optional app link.
 - Open the provider's own voice or live mode from the document composer when the account exposes that control.
 - Use Shiki in nine native interface locales, selected automatically from Chrome's UI language.
 - Pin, rename, or hide chats locally without modifying or deleting anything on the AI provider.
@@ -124,6 +129,7 @@ Shiki does not require a Shiki account. To test:
 8. Use the sidebar to switch conversations if the account has multiple chats.
 9. If the provider exposes voice/live on web, use the microphone button and confirm the provider's own voice UI opens.
 10. Change Chrome's UI language to a listed locale and restart Chrome; confirm the extension name, popup, workspace navigation, composer, and accessibility labels use that locale.
+11. On ChatGPT, open Extensions to inspect Skydive and Persistent mode. Check native switches against the account's actual picker. When a web control is unavailable, close the desktop instructions to stay in the current chat.
 
 If testing paid-provider-only model options, use an account that already has access to those provider features. Shiki does not bypass provider account restrictions.
 

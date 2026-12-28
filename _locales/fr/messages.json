@@ -1,4 +1,22 @@
 {
+  "nativeControlUnavailable": {
+    "message": "Impossible d’ouvrir la commande sur cette page. Relancez l’analyse dans les paramètres Shiki."
+  },
+  "nativeOptionUnavailable": {
+    "message": "« $1 » ne figure pas dans le menu actuel de $2. Choisissez une autre option ou relancez l’analyse."
+  },
+  "startupLoading": {
+    "message": "Préparation du document"
+  },
+  "startupStillLoading": {
+    "message": "La page est en cours de chargement. Les commandes seront mises à jour lorsqu’elle sera prête."
+  },
+  "switchingModel": {
+    "message": "Passage à $1…"
+  },
+  "modelSwitchUnconfirmed": {
+    "message": "Le changement de modèle n’a pas été confirmé. Réessayez."
+  },
   "extensionName": {
     "message": "Shiki : style Docs pour l’IA"
   },
@@ -61,6 +79,36 @@
   },
   "profilePicture": {
     "message": "Photo de profil"
+  },
+  "profileDisplayName": {
+    "message": "Nom affiché"
+  },
+  "profileNamePlaceholder": {
+    "message": "Vous"
+  },
+  "profileNameSaved": {
+    "message": "Nom affiché enregistré."
+  },
+  "profileNameSaveFailed": {
+    "message": "Impossible d’enregistrer le nom. Réessayez."
+  },
+  "profileVoiceHint": {
+    "message": "Nom et photo pour la vue vocale."
+  },
+  "save": {
+    "message": "Enregistrer"
+  },
+  "chat": {
+    "message": "Chat"
+  },
+  "closeChat": {
+    "message": "Fermer le chat"
+  },
+  "editProfile": {
+    "message": "Modifier le profil"
+  },
+  "inCallMessages": {
+    "message": "Messages de l’appel"
   },
   "change": {
     "message": "Modifier"
@@ -188,6 +236,12 @@
   "newChat": {
     "message": "Nouvelle discussion"
   },
+  "automaticModelPlan": {
+    "message": "Avec le forfait $2, $1 choisit automatiquement le modèle."
+  },
+  "toggleSwitchUnconfirmed": {
+    "message": "La modification de « $1 » n’a pas été confirmée. Réessayez."
+  },
   "selectModel": {
     "message": "Sélectionner le modèle"
   },
@@ -211,6 +265,24 @@
   },
   "conversationDocument": {
     "message": "Document de conversation"
+  },
+  "sending": {
+    "message": "Envoi en cours…"
+  },
+  "sendUnconfirmed": {
+    "message": "Envoi non confirmé. Vérifiez la conversation d’origine avant de réessayer."
+  },
+  "sendUnavailable": {
+    "message": "Zone de saisie inaccessible. Vérifiez la conversation et réessayez."
+  },
+  "savingPreference": {
+    "message": "Enregistrement…"
+  },
+  "checkingPreference": {
+    "message": "Vérification du réglage enregistré…"
+  },
+  "preferenceFailed": {
+    "message": "Impossible d’enregistrer la modification. Réessayez."
   },
   "thinking": {
     "message": "Réflexion…"
@@ -341,6 +413,69 @@
   "switchSurface": {
     "message": "Changer de surface du produit"
   },
+  "endVoiceToReturn": {
+    "message": "Terminez la conversation vocale pour revenir."
+  },
+  "liveConversation": {
+    "message": "Conversation en direct"
+  },
+  "returnToDocument": {
+    "message": "Revenir au document"
+  },
+  "nativeSkydive": {
+    "message": "Skydive"
+  },
+  "nativePersistent": {
+    "message": "Mode persistant"
+  },
+  "desktopSkydiveHelp": {
+    "message": "Skydive est indisponible sur cette page. Dans l’application de bureau ChatGPT, choisissez Skydive à côté de votre profil. Après la configuration, vous pouvez aussi appuyer sur Ctrl + Espace sur Mac."
+  },
+  "desktopPersistentHelp": {
+    "message": "Le mode persistant est indisponible sur cette page. Activez-le dans Paramètres › Général de l’application de bureau ChatGPT. Choisissez GPT-6.3 Astra, puis ∞ près du curseur de raisonnement."
+  },
+  "desktopDraftNote": {
+    "message": "La discussion et le brouillon restent dans ce navigateur."
+  },
+  "desktopClose": {
+    "message": "Fermer"
+  },
+  "openDesktopChat": {
+    "message": "Ouvrir le chat sur ordinateur"
+  },
+  "openDesktopSettings": {
+    "message": "Ouvrir les paramètres de l’application"
+  },
+  "persistentLocked": {
+    "message": "Désactivez le mode persistant pour changer le niveau de raisonnement."
+  },
+  "settingPending": {
+    "message": "Attendez que ChatGPT confirme la modification avant d’envoyer le message."
+  },
+  "chatProReasoning": {
+    "message": "Utiliser GPT-6.3 Astra avec le raisonnement Pro"
+  },
+  "nativeFeaturesMenu": {
+    "message": "Fonctionnalités de ChatGPT"
+  },
+  "nativeHealth": {
+    "message": "Santé"
+  },
+  "nativeYourDot": {
+    "message": "Votre dot"
+  },
+  "nativeInteractiveResponse": {
+    "message": "Réponse interactive"
+  },
+  "nativeFeatureOpen": {
+    "message": "S’ouvre dans ChatGPT"
+  },
+  "nativeFeatureUnavailable": {
+    "message": "Cette fonctionnalité n’est pas disponible sur cette page."
+  },
+  "menuOlderModels": {
+    "message": "Anciens modèles"
+  },
   "menuModes": {
     "message": "Mode"
   },
@@ -355,5 +490,11 @@
   },
   "menuUnverified": {
     "message": "Non vérifié"
+  },
+  "accountMenu": {
+    "message": "Paramètres Shiki"
+  },
+  "openSettingsFailed": {
+    "message": "Ouvrez Shiki depuis l’icône de l’extension dans la barre d’outils du navigateur."
   }
 }

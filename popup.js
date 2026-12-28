@@ -1,4 +1,6 @@
 const PROFILE_KEY = "shikiProfileImage";
+const PROFILE_NAME_KEY = "shikiProfileName";
+const PROFILE_FOCUS_KEY = "shikiOpenProfileSettings";
 const STORAGE_KEY = "shikiDocsSkinEnabled";
 const RICH_KEY = "shikiRichFormatting";
 const IMAGE_CONTROL_KEY = "shikiImageControl";
@@ -75,6 +77,11 @@ const pickAvatarButton = document.getElementById("pickAvatar");
 const resetAvatarButton = document.getElementById("resetAvatar");
 const avatarFileInput = document.getElementById("avatarFile");
 const avatarPreview = document.getElementById("avatarPreview");
+const profileNameForm = document.getElementById("profileNameForm");
+const profileNameInput = document.getElementById("profileName");
+const saveProfileNameButton = document.getElementById("saveProfileName");
+const profileNameStatus = document.getElementById("profileNameStatus");
+let profileNameDirty = false;
 
 if (versionEl) versionEl.textContent = `v${EXTENSION_VERSION}`;
 if (freshnessEl) freshnessEl.textContent = t("popupFreshDetecting");
@@ -110,7 +117,9 @@ async function sendToActiveTab(message) {
   return chrome.tabs.sendMessage(tab.id, message);
 }
 
-function setStatus(message) {
+function setStatus(message, kind = "") {
+  status.classList.toggle("is-notice", !!kind);
+  status.classList.toggle("is-error", kind === "error");
   status.textContent = message;
 }
 
@@ -259,22 +268,6 @@ function reflectEnabled(enabled) {
   if (toggleState) toggleState.textContent = enabled ? t("docsEnabled") : t("docsHidden");
 }
 
-toggleButton.addEventListener("click", async () => {
-  try {
-    const current = await chrome.storage.local.get({ [STORAGE_KEY]: true });
-    const enabled = !Boolean(current[STORAGE_KEY]);
-    await chrome.storage.local.set({ [STORAGE_KEY]: enabled });
-    reflectEnabled(enabled);
-    setStatus(enabled ? t("docsEnabled") : t("docsHidden"));
-  } catch {
-    setStatus(t("nothingToSync"));
-  }
-});
-
-chrome.storage.local.get({ [STORAGE_KEY]: true }, (result) => {
-  reflectEnabled(result[STORAGE_KEY] !== false);
-});
-
 // ---- Rescan -----------------------------------------------------------------
 
 syncButton.addEventListener("click", async () => {
@@ -305,21 +298,6 @@ function reflectFormatting(on) {
   formattingButton.setAttribute("aria-checked", String(on));
 }
 
-chrome.storage.local.get({ [RICH_KEY]: true }, (result) => {
-  reflectFormatting(result[RICH_KEY] !== false);
-});
-
-formattingButton.addEventListener("click", () => {
-  chrome.storage.local.get({ [RICH_KEY]: true }, (result) => {
-    const next = result[RICH_KEY] === false; // flip current value
-    chrome.storage.local.set({ [RICH_KEY]: next }, () => {
-      reflectFormatting(next);
-      setStatus(next ? t("richFormattingOn") : t("richFormattingOff"));
-      refreshActiveTab();
-    });
-  });
-});
-
 function reflectImageControl(mode) {
   imageControlButton.textContent = normalizeImageControl(mode) === "insert" ? t("insert") : t("composer");
 }
@@ -327,22 +305,6 @@ function reflectImageControl(mode) {
 function normalizeImageControl(mode) {
   return mode === "insert" || mode === "toolbar" ? "insert" : "composer";
 }
-
-chrome.storage.local.get({ [IMAGE_CONTROL_KEY]: "composer" }, (result) => {
-  reflectImageControl(result[IMAGE_CONTROL_KEY]);
-});
-
-imageControlButton.addEventListener("click", () => {
-  chrome.storage.local.get({ [IMAGE_CONTROL_KEY]: "composer" }, (result) => {
-    const current = normalizeImageControl(result[IMAGE_CONTROL_KEY]);
-    const next = current === "insert" ? "composer" : "insert";
-    chrome.storage.local.set({ [IMAGE_CONTROL_KEY]: next }, () => {
-      reflectImageControl(next);
-      setStatus(next === "insert" ? t("useInsertImages") : t("imageButtonComposer"));
-      refreshActiveTab();
-    });
-  });
-});
 
 // ---- Provider plan overrides (diagnostics section) --------------------------
 
@@ -394,80 +356,204 @@ function sanitizeCapabilities(capabilities) {
   return sanitized;
 }
 
-function loadPlanState(done) {
-  chrome.storage.local.get({ [TIERS_KEY]: null, [LEGACY_CHATGPT_PRO_KEY]: false, [PLAN_MODE_KEY]: {} }, (local) => {
-    capabilityStorage.get({ [CAPABILITIES_KEY]: {} }, (session) => {
-      done(local, sanitizeCapabilities(session[CAPABILITIES_KEY]));
-    });
-  });
+// Keep one snapshot for the lifetime of this popup. Storage events refresh
+// the last confirmed values across windows without another round of reads.
+const preferenceDefaults = {
+  [STORAGE_KEY]: true, [RICH_KEY]: true, [IMAGE_CONTROL_KEY]: "composer",
+  [TIERS_KEY]: null, [LEGACY_CHATGPT_PRO_KEY]: false, [PLAN_MODE_KEY]: {}, [PROFILE_KEY]: ""
+};
+const saved = { ...preferenceDefaults };
+const preferences = [];
+let planHints = {};
+let preferenceRevision = 0;
+
+// Each independent setting has one writer. Follow-up clicks preview the latest
+// intent immediately, then persist it when the previous write settles.
+function bindPreference(buttons, keys, reflect, cycle) {
+  let pending = null;
+  const paint = () => reflect(pending?.values || saved);
+  const update = (changes) => {
+    if (!pending && keys.some((key) => changes[key])) paint();
+  };
+  preferences.push({ buttons, paint, update });
+
+  async function persist() {
+    while (pending) {
+      const action = pending;
+      let slow = false;
+      const timer = window.setTimeout(() => {
+        slow = true;
+        if (pending === action && action.revision === preferenceRevision) setStatus(t("checkingPreference"), "pending");
+      }, 1800);
+      let ok = false;
+      try {
+        await chrome.storage.local.set(action.values);
+        Object.assign(saved, action.values);
+        ok = true;
+      } catch {
+        // A failed write can race a successful change in another window.
+      } finally {
+        window.clearTimeout(timer);
+      }
+      if (slow || !ok) {
+        try {
+          const current = await chrome.storage.local.get(Object.keys(action.values));
+          for (const key of Object.keys(action.values)) saved[key] = current[key] ?? preferenceDefaults[key];
+          ok = Object.entries(action.values).every(([key, value]) => JSON.stringify(saved[key]) === JSON.stringify(value));
+        } catch { /* retain the last acknowledged value */ }
+      }
+      if (pending !== action) continue;
+      pending = null;
+      paint();
+      for (const button of buttons) button.setAttribute("aria-busy", "false");
+      if (action.revision === preferenceRevision) setStatus(ok ? action.message : t("preferenceFailed"), ok ? "" : "error");
+    }
+  }
+
+  function submit(action, button) {
+    if (!action) return;
+    const idle = !pending;
+    pending = { ...action, revision: ++preferenceRevision };
+    for (const item of buttons) item.setAttribute("aria-busy", String(item === button));
+    paint();
+    setStatus(t("savingPreference"));
+    if (idle) persist();
+  }
+
+  for (const button of buttons) {
+    button.disabled = true;
+    button.addEventListener("click", () => submit(cycle(pending?.values || saved, button), button));
+  }
+  return submit;
 }
 
-loadPlanState((local, capabilities) => {
-  const tiers = normalizeTiers(local[TIERS_KEY], local[LEGACY_CHATGPT_PRO_KEY] === true);
-  const modes = normalizePlanModes(local[PLAN_MODE_KEY]);
-  reflectPlans(tiers, modes, capabilities);
-  // One-time migration from the old ChatGPT-Pro toggle to explicit tiers.
-  if (!local[TIERS_KEY] || typeof local[TIERS_KEY] !== "object") {
-    chrome.storage.local.set({ [TIERS_KEY]: tiers });
-  }
-  if (!local[PLAN_MODE_KEY] || typeof local[PLAN_MODE_KEY] !== "object") {
-    chrome.storage.local.set({ [PLAN_MODE_KEY]: modes });
-  }
+bindPreference([toggleButton], [STORAGE_KEY], (values) => reflectEnabled(values[STORAGE_KEY] !== false), (values) => {
+  const enabled = values[STORAGE_KEY] === false;
+  return { values: { [STORAGE_KEY]: enabled }, message: t(enabled ? "docsEnabled" : "docsHidden") };
+});
+bindPreference([formattingButton], [RICH_KEY], (values) => reflectFormatting(values[RICH_KEY] !== false), (values) => {
+  const on = values[RICH_KEY] === false;
+  return { values: { [RICH_KEY]: on }, message: t(on ? "richFormattingOn" : "richFormattingOff") };
+});
+bindPreference([imageControlButton], [IMAGE_CONTROL_KEY], (values) => reflectImageControl(values[IMAGE_CONTROL_KEY]), (values) => {
+  const next = normalizeImageControl(values[IMAGE_CONTROL_KEY]) === "insert" ? "composer" : "insert";
+  return { values: { [IMAGE_CONTROL_KEY]: next }, message: t(next === "insert" ? "useInsertImages" : "imageButtonComposer") };
+});
+bindPreference(tierButtons, [TIERS_KEY, PLAN_MODE_KEY, LEGACY_CHATGPT_PRO_KEY, CAPABILITIES_KEY], (values) => {
+  reflectPlans(normalizeTiers(values[TIERS_KEY], values[LEGACY_CHATGPT_PRO_KEY]), normalizePlanModes(values[PLAN_MODE_KEY]), planHints);
+}, (values, button) => {
+  const provider = button.dataset.provider;
+  const options = ["Auto", ...(PROVIDER_TIERS[provider] || [])];
+  if (options.length < 2) return null;
+  const tiers = normalizeTiers(values[TIERS_KEY], values[LEGACY_CHATGPT_PRO_KEY]);
+  const modes = normalizePlanModes(values[PLAN_MODE_KEY]);
+  const next = options[(options.indexOf(modes[provider]) + 1) % options.length];
+  modes[provider] = next;
+  if (next !== "Auto") tiers[provider] = next;
+  return { values: { [TIERS_KEY]: tiers, [PLAN_MODE_KEY]: modes },
+    message: next === "Auto" ? t("providerAutoControls", [provider]) : t("providerFallback", [provider, next]) };
 });
 
-tierButtons.forEach((button) => {
-  button.addEventListener("click", () => {
-    const provider = button.dataset.provider;
-    const options = ["Auto", ...(PROVIDER_TIERS[provider] || [])];
-    if (options.length < 2) return;
-    loadPlanState((local, capabilities) => {
-      const tiers = normalizeTiers(local[TIERS_KEY], local[LEGACY_CHATGPT_PRO_KEY] === true);
-      const modes = normalizePlanModes(local[PLAN_MODE_KEY]);
-      const next = options[(options.indexOf(modes[provider]) + 1) % options.length];
-      modes[provider] = next;
-      if (next !== "Auto") tiers[provider] = next;
-      chrome.storage.local.set({ [TIERS_KEY]: tiers, [PLAN_MODE_KEY]: modes }, () => {
-        reflectPlans(tiers, modes, capabilities);
-        setStatus(next === "Auto" ? t("providerAutoControls", [provider]) : t("providerFallback", [provider, next]));
-        refreshActiveTab();
-      });
-    });
-  });
+let avatarRevision = 0;
+const saveAvatar = bindPreference([resetAvatarButton], [PROFILE_KEY], (values) => showAvatarPreview(values[PROFILE_KEY]), () => {
+  avatarRevision++;
+  return { values: { [PROFILE_KEY]: "" }, message: t("profileReset") };
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local" && area !== "session") return;
-  if (changes[STORAGE_KEY] && area === "local") {
-    reflectEnabled(changes[STORAGE_KEY].newValue !== false);
+  if (area === "local") {
+    for (const key of Object.keys(preferenceDefaults)) {
+      if (changes[key]) saved[key] = changes[key].newValue ?? preferenceDefaults[key];
+    }
+    if (changes[PROFILE_NAME_KEY] && !profileNameDirty && document.activeElement !== profileNameInput) {
+      profileNameInput.value = normalizeProfileName(changes[PROFILE_NAME_KEY].newValue);
+    }
   }
-  if (!changes[CAPABILITIES_KEY] && !changes[PLAN_MODE_KEY] && !changes[TIERS_KEY]) return;
-  loadPlanState((local, capabilities) => {
-    reflectPlans(
-      normalizeTiers(local[TIERS_KEY], local[LEGACY_CHATGPT_PRO_KEY] === true),
-      normalizePlanModes(local[PLAN_MODE_KEY]),
-      capabilities
-    );
-  });
-  if (changes[CAPABILITIES_KEY] && detectionRequested) refreshDetection();
+  if (changes[CAPABILITIES_KEY] && area === (chrome.storage.session ? "session" : "local")) {
+    planHints = sanitizeCapabilities(changes[CAPABILITIES_KEY].newValue);
+    if (detectionRequested) refreshDetection();
+  }
+  for (const pref of preferences) pref.update(changes);
 });
 
-// ---- Profile picture --------------------------------------------------------
+// ---- Profile ---------------------------------------------------------------
+
+function normalizeProfileName(value) {
+  if (typeof value !== "string") return "";
+  return Array.from(value.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim()).slice(0, 60).join("");
+}
+
+async function saveProfileName(event) {
+  event.preventDefault();
+  if (saveProfileNameButton.disabled) return;
+  const name = normalizeProfileName(profileNameInput.value);
+  saveProfileNameButton.disabled = true;
+  profileNameStatus.textContent = "";
+  try {
+    await chrome.storage.local.set({ [PROFILE_NAME_KEY]: name });
+    // Preserve an edit made while storage was saving; the saved value still
+    // reaches an active voice view through its normal storage listener.
+    if (normalizeProfileName(profileNameInput.value) === name) {
+      profileNameInput.value = name;
+      profileNameDirty = false;
+    }
+    profileNameStatus.textContent = t("profileNameSaved");
+    profileNameStatus.classList.remove("is-error");
+  } catch {
+    profileNameStatus.textContent = t("profileNameSaveFailed");
+    profileNameStatus.classList.add("is-error");
+  } finally {
+    saveProfileNameButton.disabled = false;
+  }
+}
+
+function focusRequestedProfile(timestamp) {
+  const age = Date.now() - Number(timestamp);
+  if (!Number.isFinite(age) || age < 0 || age > 30000) return;
+  const preferences = document.querySelector("details.preferences");
+  if (preferences) preferences.open = true;
+  profileNameInput.focus({ preventScroll: true });
+  profileNameForm.scrollIntoView({ block: "nearest" });
+}
 
 function showAvatarPreview(url) {
   avatarPreview.style.backgroundImage = url && /^data:image\//i.test(url) ? `url("${url}")` : "";
 }
 
-async function refreshActiveTab() {
-  // Storage already changed; nudge the active tab to re-render immediately.
-  try {
-    await sendToActiveTab({ type: "SHIKI_SYNC" });
-  } catch {
-    /* no supported tab open — content scripts pick it up via storage.onChanged */
+pickAvatarButton.disabled = true;
+chrome.storage.local.get({ ...preferenceDefaults, [PROFILE_NAME_KEY]: "" }).then((result) => {
+  for (const key of Object.keys(preferenceDefaults)) saved[key] = result[key];
+  for (const pref of preferences) {
+    pref.paint();
+    for (const button of pref.buttons) button.disabled = false;
   }
-}
+  pickAvatarButton.disabled = false;
+  if (!profileNameDirty) profileNameInput.value = normalizeProfileName(result[PROFILE_NAME_KEY]);
+  // Preserve the one-time legacy migration without rereading the full plan map.
+  const migrated = {};
+  if (!saved[TIERS_KEY] || typeof saved[TIERS_KEY] !== "object") {
+    migrated[TIERS_KEY] = normalizeTiers(null, saved[LEGACY_CHATGPT_PRO_KEY] === true);
+  }
+  if (!saved[PLAN_MODE_KEY] || typeof saved[PLAN_MODE_KEY] !== "object") migrated[PLAN_MODE_KEY] = normalizePlanModes({});
+  if (Object.keys(migrated).length) chrome.storage.local.set(migrated).catch(() => {});
+}).catch(() => setStatus(t("preferenceFailed"), "error"));
 
-chrome.storage.local.get({ [PROFILE_KEY]: "" }, (result) => {
-  showAvatarPreview(result[PROFILE_KEY] || "");
+profileNameInput.addEventListener("input", () => {
+  profileNameDirty = true;
+  profileNameStatus.textContent = "";
+});
+profileNameForm.addEventListener("submit", saveProfileName);
+
+capabilityStorage.get({ [CAPABILITIES_KEY]: {}, [PROFILE_FOCUS_KEY]: 0 }, (result) => {
+  if (chrome.runtime.lastError) return;
+  planHints = sanitizeCapabilities(result?.[CAPABILITIES_KEY]);
+  for (const pref of preferences) pref.update({ [CAPABILITIES_KEY]: true });
+  const timestamp = result?.[PROFILE_FOCUS_KEY];
+  if (!timestamp) return;
+  // This one-shot hint contains no name or profile data and expires quickly.
+  const removed = capabilityStorage.remove(PROFILE_FOCUS_KEY);
+  removed?.catch?.(() => {});
+  focusRequestedProfile(timestamp);
 });
 
 pickAvatarButton.addEventListener("click", () => avatarFileInput.click());
@@ -485,27 +571,17 @@ avatarFileInput.addEventListener("change", () => {
     return;
   }
 
+  const revision = ++avatarRevision;
   const reader = new FileReader();
   reader.onload = () => {
+    if (revision !== avatarRevision) return;
     const dataUrl = String(reader.result || "");
     if (!/^data:image\//i.test(dataUrl)) {
       setStatus(t("imageReadFailed"));
       return;
     }
-    chrome.storage.local.set({ [PROFILE_KEY]: dataUrl }, () => {
-      showAvatarPreview(dataUrl);
-      setStatus(t("profileUpdated"));
-      refreshActiveTab();
-    });
+    saveAvatar({ values: { [PROFILE_KEY]: dataUrl }, message: t("profileUpdated") }, resetAvatarButton);
   };
-  reader.onerror = () => setStatus(t("imageReadFailed"));
+  reader.onerror = () => { if (revision === avatarRevision) setStatus(t("imageReadFailed"), "error"); };
   reader.readAsDataURL(file);
-});
-
-resetAvatarButton.addEventListener("click", () => {
-  chrome.storage.local.set({ [PROFILE_KEY]: "" }, () => {
-    showAvatarPreview("");
-    setStatus(t("profileReset"));
-    refreshActiveTab();
-  });
 });

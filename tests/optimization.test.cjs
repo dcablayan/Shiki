@@ -7,7 +7,7 @@ const test = require("node:test");
 
 const root = path.resolve(__dirname, "..");
 const runtimeFiles = [
-  "background.js", "provider-adapters.js", "i18n.js", "content.js", "skin.js", "popup.js",
+  "background.js", "provider-adapters.js", "i18n.js", "chatgpt-controls.js", "meet-skin.js", "content.js", "skin.js", "popup.js",
   "index.html", "popup.html", "manifest.json"
 ];
 
@@ -95,7 +95,8 @@ test("provider control handoffs stay visually behind the Shiki workspace", () =>
   assert.match(content, /secondaryControlSeparate/);
   assert.match(content, /function surfaceControlEntries\(\)/);
   assert.match(content, /\.ant-select-dropdown/);
-  assert.match(content, /concealNativeControls\(\);\s*\/\/ Use the same real activation[\s\S]*?trigger\.click\(\);\s*\n\s*let tries = 0;\s*\n\s*let clickedTrigger = true;/);
+  // Selection's asynchronous cleanup and hydration behavior are exercised in
+  // content-startup.test.cjs rather than coupled to its former callback layout.
 
   const skin = fs.readFileSync(path.join(root, "skin.js"), "utf8");
   const modelAction = skin.slice(skin.indexOf('if (action === "select-model")'), skin.indexOf('if (action === "select-effort")'));

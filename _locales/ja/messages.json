@@ -1,4 +1,22 @@
 {
+  "nativeControlUnavailable": {
+    "message": "このページの操作項目を開けませんでした。Shikiの設定から再スキャンしてください。"
+  },
+  "nativeOptionUnavailable": {
+    "message": "現在の$2メニューに「$1」はありません。別の項目を選ぶか、再スキャンしてください。"
+  },
+  "startupLoading": {
+    "message": "ドキュメントを準備中"
+  },
+  "startupStillLoading": {
+    "message": "ページを読み込んでいます。準備ができ次第、操作項目が更新されます。"
+  },
+  "switchingModel": {
+    "message": "$1 に切り替え中…"
+  },
+  "modelSwitchUnconfirmed": {
+    "message": "モデルの切り替えを確認できませんでした。もう一度お試しください。"
+  },
   "extensionName": {
     "message": "Shiki AI Docsスタイル"
   },
@@ -61,6 +79,36 @@
   },
   "profilePicture": {
     "message": "プロフィール画像"
+  },
+  "profileDisplayName": {
+    "message": "表示名"
+  },
+  "profileNamePlaceholder": {
+    "message": "あなた"
+  },
+  "profileNameSaved": {
+    "message": "表示名を保存しました。"
+  },
+  "profileNameSaveFailed": {
+    "message": "表示名を保存できませんでした。もう一度お試しください。"
+  },
+  "profileVoiceHint": {
+    "message": "音声画面で使用する名前と写真です。"
+  },
+  "save": {
+    "message": "保存"
+  },
+  "chat": {
+    "message": "チャット"
+  },
+  "closeChat": {
+    "message": "チャットを閉じる"
+  },
+  "editProfile": {
+    "message": "プロフィールを編集"
+  },
+  "inCallMessages": {
+    "message": "通話中のメッセージ"
   },
   "change": {
     "message": "変更"
@@ -188,6 +236,12 @@
   "newChat": {
     "message": "新しいチャット"
   },
+  "automaticModelPlan": {
+    "message": "$2 プランでは、$1 が自動的にモデルを選択します。"
+  },
+  "toggleSwitchUnconfirmed": {
+    "message": "「$1」の変更を確認できませんでした。もう一度お試しください。"
+  },
   "selectModel": {
     "message": "モデルを選択"
   },
@@ -211,6 +265,24 @@
   },
   "conversationDocument": {
     "message": "会話ドキュメント"
+  },
+  "sending": {
+    "message": "送信中…"
+  },
+  "sendUnconfirmed": {
+    "message": "送信を確認できませんでした。再試行する前に元のチャットを確認してください。"
+  },
+  "sendUnavailable": {
+    "message": "入力欄にアクセスできませんでした。チャットを確認して再試行してください。"
+  },
+  "savingPreference": {
+    "message": "保存中…"
+  },
+  "checkingPreference": {
+    "message": "保存した設定を確認中…"
+  },
+  "preferenceFailed": {
+    "message": "変更を保存できませんでした。もう一度お試しください。"
   },
   "thinking": {
     "message": "考えています…"
@@ -341,6 +413,69 @@
   "switchSurface": {
     "message": "プロダクトサーフェスを切り替え"
   },
+  "endVoiceToReturn": {
+    "message": "戻るには音声会話を終了してください。"
+  },
+  "liveConversation": {
+    "message": "ライブ会話"
+  },
+  "returnToDocument": {
+    "message": "ドキュメントに戻る"
+  },
+  "nativeSkydive": {
+    "message": "Skydive"
+  },
+  "nativePersistent": {
+    "message": "永続モード"
+  },
+  "desktopSkydiveHelp": {
+    "message": "このページでは Skydive を利用できません。ChatGPT デスクトップアプリでプロフィールの横にある Skydive を選択してください。設定後は Mac で Control + スペースでも開けます。"
+  },
+  "desktopPersistentHelp": {
+    "message": "このページでは永続モードを利用できません。ChatGPT デスクトップアプリの「設定」›「一般」でオンにし、GPT-6.3 Astra を選んで推論スライダー横の ∞ を押してください。"
+  },
+  "desktopDraftNote": {
+    "message": "チャットと下書きはこのブラウザに残ります。"
+  },
+  "desktopClose": {
+    "message": "閉じる"
+  },
+  "openDesktopChat": {
+    "message": "デスクトップでチャットを開く"
+  },
+  "openDesktopSettings": {
+    "message": "アプリの設定を開く"
+  },
+  "persistentLocked": {
+    "message": "推論レベルを変更するには永続モードをオフにしてください。"
+  },
+  "settingPending": {
+    "message": "ChatGPT が変更を確認してから送信してください。"
+  },
+  "chatProReasoning": {
+    "message": "GPT-6.3 Astra で Pro 推論を使う"
+  },
+  "nativeFeaturesMenu": {
+    "message": "ChatGPT の機能"
+  },
+  "nativeHealth": {
+    "message": "ヘルスケア"
+  },
+  "nativeYourDot": {
+    "message": "あなたの dot"
+  },
+  "nativeInteractiveResponse": {
+    "message": "インタラクティブな回答"
+  },
+  "nativeFeatureOpen": {
+    "message": "ChatGPT で開く"
+  },
+  "nativeFeatureUnavailable": {
+    "message": "このページではこの機能を利用できません。"
+  },
+  "menuOlderModels": {
+    "message": "以前のモデル"
+  },
   "menuModes": {
     "message": "モード"
   },
@@ -355,5 +490,11 @@
   },
   "menuUnverified": {
     "message": "未確認"
+  },
+  "accountMenu": {
+    "message": "Shiki の設定"
+  },
+  "openSettingsFailed": {
+    "message": "ブラウザのツールバーにある拡張機能アイコンから Shiki を開いてください。"
   }
 }

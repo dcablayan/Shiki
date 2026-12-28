@@ -12,6 +12,181 @@ function loadAdapters() {
 
 const adapters = loadAdapters();
 
+function modelGroups(provider, labels, selectedLabel, confirmedLabels) {
+  const groups = adapters.groupModelChoices(provider, labels, selectedLabel, confirmedLabels);
+  return { current: Array.from(groups.current), older: Array.from(groups.older) };
+}
+
+test("compact Claude choices retain the latest release of every family", () => {
+  const labels = ["Opus 5.5", "Fable 5.1", "Sonnet 5.5", "Haiku 5.5", "Fable 5", "Opus 5", "Opus 4.8", "Opus 4.7", "Opus 4.6", "Opus 3", "Sonnet 5", "Haiku 4.5", "Sonnet 4.6"];
+  assert.deepEqual(modelGroups("Claude", labels, "Opus 5.5"), {
+    current: labels.slice(0, 4), older: labels.slice(4)
+  });
+});
+
+test("a newly discovered release tucks older versions away while the active model stays prominent", () => {
+  const labels = ["Opus 5.5", "Opus 6.1", "Sonnet 5.5", "Opus 5", "Haiku 5.5"];
+  assert.deepEqual(modelGroups("Claude", labels, "Claude Opus 5"), {
+    current: ["Opus 6.1", "Sonnet 5.5", "Opus 5", "Haiku 5.5"], older: ["Opus 5.5"]
+  });
+  // Changing the selected value affects presentation only; the helper must
+  // neither drop the former choice nor retain it as a false latest release.
+  assert.deepEqual(modelGroups("Claude", labels, "Opus 6.1"), {
+    current: ["Opus 6.1", "Sonnet 5.5", "Haiku 5.5"], older: ["Opus 5.5", "Opus 5"]
+  });
+});
+
+test("release comparison uses numeric components rather than decimal or lexical order", () => {
+  assert.deepEqual(modelGroups("Claude", ["Opus 5.9", "Opus 5.10", "Opus 5.10.1", "Opus 5.10.0", "Sonnet 5", "Sonnet 5.0", "Haiku 999999999999999999999"]), {
+    current: ["Opus 5.10.1", "Sonnet 5", "Sonnet 5.0", "Haiku 999999999999999999999"],
+    older: ["Opus 5.9", "Opus 5.10", "Opus 5.10.0"]
+  });
+});
+
+test("unknown families, unversioned names and specialized releases remain visible", () => {
+  const labels = ["Auto", "Opus", "Lyric 6", "Lyric 7", "Opus 5.5", "Opus 6 Preview", "Opus 6 Max", "Opus 5.5 Extended", "Opus 5.5-20261016"];
+  assert.deepEqual(modelGroups("Claude", labels), { current: labels, older: [] });
+  assert.deepEqual(modelGroups("ChatGPT", ["GPT-6", "GPT-5.5", "GPT-5.6 Sol", "GPT-6 Sol", "GPT-5.6 Pro", "o3", "o4-mini"]), {
+    current: ["GPT-6", "GPT-5.6 Sol", "GPT-6 Sol", "GPT-5.6 Pro", "o3", "o4-mini"], older: ["GPT-5.5"]
+  });
+});
+
+test("shared grouping compares only the same known variant and respects provider selector categories", () => {
+  assert.deepEqual(modelGroups("Gemini", ["Gemini 3.1 Pro", "Gemini 4 Pro", "Gemini 3.5 Flash", "Gemini 3.1 Flash-Lite", "Gemini 4 Argon"]), {
+    current: ["Gemini 4 Pro", "Gemini 3.5 Flash", "Gemini 3.1 Flash-Lite", "Gemini 4 Argon"], older: ["Gemini 3.1 Pro"]
+  });
+  assert.deepEqual(modelGroups("Qwen", ["Qwen3.6-Plus", "Qwen3.7-Plus", "Qwen3.6-Max-Preview", "Qwen3.7-Max", "Qwen3.5-Omni-Plus", "Qwen3.6-27B"]), {
+    current: ["Qwen3.7-Plus", "Qwen3.6-Max-Preview", "Qwen3.7-Max", "Qwen3.5-Omni-Plus", "Qwen3.6-27B"], older: ["Qwen3.6-Plus"]
+  });
+  assert.deepEqual(modelGroups("Kimi", ["K2.6", "K3", "K3 Swarm"]), { current: ["K3", "K3 Swarm"], older: ["K2.6"] });
+  assert.deepEqual(modelGroups("Perplexity", ["Best", "Claude Opus 5", "Claude Opus 5.5", "Gemini 3.1 Pro", "Gemini 4 Pro"]), {
+    current: ["Best", "Claude Opus 5.5", "Gemini 4 Pro"], older: ["Claude Opus 5", "Gemini 3.1 Pro"]
+  });
+  for (const provider of ["Poe", "Grok", "DeepSeek", "Character.AI", "Unknown provider"]) {
+    const labels = ["Opus 5", "Opus 6", "GPT-5", "GPT-6", "Auto", "Fast"];
+    assert.deepEqual(modelGroups(provider, labels), { current: labels, older: [] });
+  }
+});
+
+test("grouping preserves exact labels, duplicates and source arrays without adding choices", () => {
+  const labels = Object.freeze(["Claude Opus 5", "Claude Opus 6", "Opus 5", "Opus 5", "Custom option"]);
+  const groups = modelGroups("Claude", labels);
+  assert.deepEqual(groups, { current: ["Claude Opus 6", "Custom option"], older: ["Claude Opus 5", "Opus 5", "Opus 5"] });
+  assert.equal(groups.current.length + groups.older.length, labels.length);
+  assert.deepEqual(modelGroups("Claude", null), { current: [], older: [] });
+});
+
+test("an unseen newer fallback cannot bury the latest usable model from a partial scan", () => {
+  const labels = ["Qwen3.7-Max", "Qwen3.6-Plus", "Qwen3.5-Plus", "Qwen3.7-Plus", "Qwen3.5-Omni-Plus"];
+  const confirmed = ["Qwen3.7-Max", "Qwen3.6-Plus", "Qwen3.5-Plus"];
+  assert.deepEqual(modelGroups("Qwen", labels, "Qwen3.7-Max", confirmed), {
+    current: ["Qwen3.7-Max", "Qwen3.6-Plus", "Qwen3.7-Plus", "Qwen3.5-Omni-Plus"], older: ["Qwen3.5-Plus"]
+  });
+  const complete = modelGroups("Qwen", labels, "Qwen3.7-Max", [...confirmed, "Qwen3.7-Plus"]);
+  assert.deepEqual(complete, {
+    current: ["Qwen3.7-Max", "Qwen3.7-Plus", "Qwen3.5-Omni-Plus"], older: ["Qwen3.6-Plus", "Qwen3.5-Plus"]
+  });
+  assert.deepEqual(modelGroups("Qwen", labels, "Qwen3.7-Max"), complete, "Catalog-only grouping is unchanged when there is no live evidence");
+  assert.deepEqual(modelGroups("Claude", ["Opus 6", "Opus 5", "Sonnet 5.5"], "Sonnet 5.5", ["Claude Opus 5"]), {
+    current: ["Opus 6", "Opus 5", "Sonnet 5.5"], older: []
+  }, "Native brand prefixes do not lose the confirmation for the same exact model");
+});
+
+test("every provider catalog keeps all choices reachable and every active choice in the main group", () => {
+  const expectedOlder = {
+    ChatGPT: ["GPT-6.2"],
+    Claude: ["Sonnet 5.5", "Opus 5.5", "Fable 5.1", "Opus 5", "Fable 5", "Opus 4.8", "Sonnet 5", "Opus 4.7", "Opus 4.6", "Opus 3"],
+    Gemini: [], Grok: [], DeepSeek: [], Copilot: [], Perplexity: ["Claude Sonnet 5.5", "Claude Opus 5.5"], "Meta AI": [],
+    "Character.AI": [], Poe: [], Pi: [], Vibe: [],
+    Qwen: ["Qwen3.7-Max", "Qwen3.6-Plus", "Qwen3.5-Plus", "Qwen3-Max"],
+    Kimi: ["K3", "K2.8 Preview"], AI: []
+  };
+  assert.deepEqual(Object.keys(expectedOlder).sort(), Object.keys(adapters.PROVIDERS).sort(), "new providers must receive an explicit grouping expectation");
+  for (const [provider, config] of Object.entries(adapters.PROVIDERS)) {
+    const labels = Array.from(config.models, (model) => model.label);
+    const groups = modelGroups(provider, labels);
+    assert.deepEqual(groups.older, expectedOlder[provider], provider);
+    assert.deepEqual(groups.current, labels.filter((label) => !expectedOlder[provider].includes(label)), `${provider}: preserve main-menu order`);
+    for (const active of labels) {
+      const selected = modelGroups(provider, labels, active);
+      assert.ok(selected.current.includes(active), `${provider}: active ${active} stays visible`);
+      assert.ok(!selected.older.includes(active), `${provider}: active ${active} is not duplicated in older models`);
+      assert.deepEqual([...selected.current, ...selected.older].sort(), [...labels].sort(), `${provider}: selection does not remove or create choices`);
+    }
+  }
+});
+
+test("new native versions on each grouped provider preserve the older selection's exact identity", () => {
+  const cases = [
+    { provider: "ChatGPT", labels: ["GPT-6", "GPT-5.5", "GPT-6 Pro"], active: "GPT-5.5", current: ["GPT-6", "GPT-6 Pro"], older: ["GPT-5.5"] },
+    { provider: "Gemini", labels: ["Gemini 4 Pro", "Gemini 3.1 Pro", "Gemini 4 Flash", "Gemini 3.5 Flash", "Gemini 3.1 Flash-Lite"], active: "Gemini 3.1 Pro", current: ["Gemini 4 Pro", "Gemini 4 Flash", "Gemini 3.1 Flash-Lite"], older: ["Gemini 3.1 Pro", "Gemini 3.5 Flash"] },
+    { provider: "Perplexity", labels: ["Best", "GPT-6", "GPT-5.5", "Claude Opus 6", "Claude Opus 5.5", "Gemini 4 Pro", "Gemini 3.1 Pro", "Qwen4-Plus", "Qwen3.7-Plus", "Kimi K4", "Kimi K3"], active: "Claude Opus 5.5", current: ["Best", "GPT-6", "Claude Opus 6", "Gemini 4 Pro", "Qwen4-Plus", "Kimi K4"], older: ["GPT-5.5", "Claude Opus 5.5", "Gemini 3.1 Pro", "Qwen3.7-Plus", "Kimi K3"] },
+    { provider: "Qwen", labels: ["Qwen4-Plus", "Qwen3.7-Plus", "Qwen4-Max", "Qwen3.7-Max", "Qwen4-Flash", "Qwen3.5-Flash", "Qwen3.5-Omni-Flash"], active: "Qwen3.7-Max", current: ["Qwen4-Plus", "Qwen4-Max", "Qwen4-Flash", "Qwen3.5-Omni-Flash"], older: ["Qwen3.7-Plus", "Qwen3.7-Max", "Qwen3.5-Flash"] },
+    { provider: "Kimi", labels: ["K4", "K3", "K2.6", "K3 Swarm"], active: "K2.6", current: ["K4", "K3 Swarm"], older: ["K3", "K2.6"] }
+  ];
+  for (const { provider, labels, active, current, older } of cases) {
+    assert.deepEqual(modelGroups(provider, labels), { current, older }, provider);
+    const selected = modelGroups(provider, labels, active);
+    assert.deepEqual(selected.current, labels.filter((label) => current.includes(label) || label === active), `${provider}: active older model is promoted in native order`);
+    assert.deepEqual(selected.older, older.filter((label) => label !== active), `${provider}: other older models stay tucked away`);
+    assert.equal(adapters.nativeModelLabel(provider, active), active, `${provider}: discovery keeps the exact older identity`);
+    assert.ok(adapters.modelOptionScore(active, active) > 0, `${provider}: switching still targets the exact older choice`);
+  }
+});
+
+test("provider modes, bots, styles and unversioned assistants are not mistaken for release progressions", () => {
+  const fixtures = {
+    Grok: ["Fast", "Auto", "Expert", "Heavy"],
+    DeepSeek: ["Instant", "Expert", "Vision"],
+    Copilot: ["Quick response", "Smart", "Think Deeper", "Study and learn", "Search"],
+    Vibe: ["Fast", "Think", "Research"],
+    Poe: ["Assistant", "Claude-Opus-5", "Claude-Opus-5.5", "Custom-Bot-1", "Custom-Bot-2"],
+    "Character.AI": ["PipSqueak 3", "PipSqueak 2", "ShortSqueak", "DeepSqueak", "LongSqueak", "Rawr"],
+    Pi: ["Pi"], "Meta AI": ["Muse Spark"]
+  };
+  for (const [provider, labels] of Object.entries(fixtures)) {
+    assert.deepEqual(modelGroups(provider, labels), { current: labels, older: [] }, provider);
+  }
+});
+
+test("Claude legacy thinking switch states never become model choices or survive in cached models", () => {
+  for (const label of ["Off", "On", "off", " ON "]) {
+    assert.equal(adapters.nativeModelLabel("Claude", label), "");
+  }
+  const labels = ["Haiku 4.5", "Off", "On", "Lyric 6.2", "Offbeat 7", "Off 2"];
+  const expected = ["Haiku 4.5", "Lyric 6.2", "Offbeat 7", "Off 2"];
+  assert.deepEqual(Array.from(adapters.sanitizeModelLabels("Claude", labels)), expected);
+  for (const label of expected) assert.equal(adapters.nativeModelLabel("Claude", label), label);
+  const snapshot = adapters.sanitizeCapabilitySnapshot("Claude", {
+    schemaVersion: adapters.CAPABILITY_SCHEMA_VERSION,
+    provider: "Claude", models: labels, toggles: ["Extended"], toggleStates: { Extended: false }
+  });
+  assert.deepEqual(Array.from(snapshot.models), expected);
+  assert.equal(snapshot.toggleStates.Extended, false, "the actual disabled reasoning state is preserved");
+  // The correction is scoped to Claude's observed toggle, not a global name
+  // ban that could remove a bot/style or mode on another provider.
+  assert.equal(adapters.nativeModelLabel("Poe", "Off"), "Off");
+  assert.deepEqual(Array.from(adapters.sanitizeModelLabels("Grok", ["Off", "Grok"])), ["Off", "Grok"]);
+});
+
+test("Gemini reasoning headings are excluded from live and cached model choices", () => {
+  const headings = ["Thinking level", "Thinking effort", "Reasoning level", "Reasoning effort", "Effort"];
+  for (const heading of headings) assert.equal(adapters.nativeModelLabel("Gemini", heading), "", heading);
+  const models = ["Gemini 3.8 Flash", "Gemini 3.5 Flash-Lite", "Gemini 3.1 Pro", "Gemini 4 Argon", "Thinking level 2"];
+  assert.equal(adapters.nativeModelLabel("Gemini", "4 Argon"), "Gemini 4 Argon");
+  for (const label of models) assert.equal(adapters.nativeModelLabel("Gemini", label), label, label);
+  const snapshot = adapters.sanitizeCapabilitySnapshot("Gemini", {
+    schemaVersion: adapters.CAPABILITY_SCHEMA_VERSION, provider: "Gemini",
+    models: [...models, ...headings], efforts: ["Standard", "Extended", "Deep Think"]
+  });
+  assert.deepEqual(Array.from(snapshot.models), models);
+  assert.deepEqual(Array.from(snapshot.efforts), ["Standard", "Extended", "Deep Think"]);
+  // Heading filtering is for model menus; it must not become a global ban on
+  // native mode names or user-created bot identities on different selectors.
+  assert.deepEqual(Array.from(adapters.sanitizeModelLabels("Grok", ["Thinking level"])), ["Thinking level"]);
+  assert.equal(adapters.nativeModelLabel("Poe", "Thinking level"), "Thinking level");
+});
+
 test("maps all supported production hosts", () => {
   const expected = {
     "chatgpt.com": "ChatGPT", "chat.openai.com": "ChatGPT", "claude.ai": "Claude",
@@ -32,8 +207,7 @@ test("recognizes model labels and resolves provider renames to current names", (
   // "Instant 5.5" is the badged Instant reasoning row, never a model: it must
   // be purged from menus and stale caches alike.
   assert.deepEqual(Array.from(adapters.sanitizeModelLabels("ChatGPT", ["Instant 5.5", "GPT-5.5"])), ["GPT-5.5"]);
-  // "GPT-5.5" is still a distinct pickable model in the live submenu
-  // (verified 2026-07-18), so it stays recognizable as itself.
+  // A legacy name must not silently select its successor.
   assert.deepEqual(Array.from(adapters.recognizeModels("ChatGPT", ["GPT-5.5"])), ["GPT-5.5"]);
   assert.deepEqual(
     Array.from(adapters.recognizeModels("Claude", ["Fable 5", "Claude Opus 4.8", "Sonnet 5", "Haiku 4.5"])),
@@ -45,19 +219,36 @@ test("recognizes model labels and resolves provider renames to current names", (
   );
   assert.deepEqual(
     Array.from(adapters.recognizeModels("Character.AI", ["Dynamic", "Brainiac", "PipSqueak"])),
-    ["Dynamic", "PipSqueak", "Braniac"]
+    ["Dynamic", "Braniac", "PipSqueak"]
   );
 });
 
-test("perplexity models match the current catalog and alias stale labels", () => {
+test("perplexity preserves older model generations as distinct native choices", () => {
   assert.deepEqual(
     Array.from(adapters.recognizeModels("Perplexity", ["Sonar", "Claude Sonnet 4.6", "Gemini 3.1 Pro", "Grok 4"])),
-    ["Sonar 2", "Gemini 3.1 Pro", "Claude Sonnet 5", "Grok 4.5"]
+    ["Sonar", "Claude Sonnet 4.6", "Gemini 3.1 Pro", "Grok 4"]
   );
   assert.deepEqual(
     Array.from(adapters.recognizeModels("Perplexity", ["Nemotron 3 Ultra", "GLM 5.2", "Kimi K2.6"])),
-    ["GLM 5.2", "Kimi K2.6", "Nemotron 3 Ultra"]
+    ["Nemotron 3 Ultra", "GLM 5.2", "Kimi K2.6"]
   );
+  assert.deepEqual(
+    Array.from(adapters.sanitizeModelLabels("Perplexity", ["Sonar", "Sonar 2", "Claude Sonnet 4.6", "Claude Sonnet 5", "Grok 4", "Grok 4.6"])),
+    ["Sonar", "Sonar 2", "Claude Sonnet 4.6", "Claude Sonnet 5", "Grok 4", "Grok 4.6"]
+  );
+});
+
+test("catalog recognition never truncates a new model to a catalog version prefix", () => {
+  assert.deepEqual(
+    Array.from(adapters.recognizeModels("Perplexity", ["Claude Opus 5.5 Max", "Claude Sonnet 5.5", "Sonar 20 Preview", "GLM 5.30"])),
+    ["Claude Sonnet 5.5", "Claude Opus 5.5", "Sonar 20", "GLM 5.30"]
+  );
+  assert.deepEqual(
+    Array.from(adapters.recognizeModels("Kimi", ["Kimi K3.1 Swarm Preview"])),
+    ["K3.1 Swarm"]
+  );
+  assert.equal(adapters.modelOptionScore("Claude Opus 5", "Claude Opus 5.5 Max"), 0);
+  assert.equal(adapters.modelOptionScore("Sonar 2", "Sonar 20 Preview"), 0);
 });
 
 test("plan badges are metadata, never part of the model identifier", () => {
@@ -84,7 +275,7 @@ test("qwen catalog matches current models and aliases stale generic labels", () 
     Array.from(adapters.recognizeModels("Qwen", ["Qwen3.6 Max Preview", "Qwen3.6-35B-A3B", "Qwen3-Max Thinking"])),
     ["Qwen3.6-Max-Preview", "Qwen3.6-35B-A3B", "Qwen3-Max"]
   );
-  assert.deepEqual(Array.from(adapters.recognizeModels("Kimi", ["Kimi K2.6 Thinking", "K3 Swarm"])), ["K3 Swarm", "K2.6"]);
+  assert.deepEqual(Array.from(adapters.recognizeModels("Kimi", ["Kimi K2.6 Thinking", "K3 Swarm"])), ["K2.6", "K3 Swarm"]);
 });
 
 test("catalog-backed providers retain new live rollout models", () => {
@@ -100,6 +291,21 @@ test("catalog-backed providers retain new live rollout models", () => {
     Array.from(adapters.recognizeModels("Perplexity", ["Claude Fable 6 Early access"])),
     ["Claude Fable 6"]
   );
+});
+
+test("isolated native labels preserve future families and complete sibling identities", () => {
+  for (const [provider, label] of [["ChatGPT", "GPT-7 Nebula"], ["Claude", "Lyric 6.2"], ["Gemini", "Gemini 4 Argon"], ["Poe", "Mistral-Large-4"], ["Qwen", "Qwen4-Nova"], ["Character.AI", "BrightSqueak 4"]]) {
+    assert.equal(adapters.nativeModelLabel(provider, label), label);
+  }
+  for (const label of ["More models", "Upgrade to Pro", "Select model", "Thinking effort", "High", "Chat", "person@example.com", "(opens in new tab)", "Opens in a new window"]) {
+    assert.equal(adapters.nativeModelLabel("ChatGPT", label), "", label);
+  }
+  assert.equal(adapters.nativeModelLabel("Grok", "New model 9"), "", "mode-only providers cannot invent model controls");
+  for (const label of ["Extra", "xhigh", "Effort"]) assert.equal(adapters.nativeModelLabel("Claude", label), "", `${label} is a native effort label`);
+  assert.equal(adapters.modelIdentityMatches("GPT-6", "GPT-6 Pro"), false);
+  assert.equal(adapters.modelIdentityMatches("GPT-7 Nebula", "GPT-7 Nebula Mini"), false);
+  assert.equal(adapters.modelIdentityMatches("Opus 5", "Opus 5.5"), false);
+  assert.equal(adapters.modelIdentityMatches("Gemini 4 Argon", "4 Argon"), true);
 });
 
 test("rejects retired or truncated Claude labels", () => {
@@ -122,7 +328,7 @@ test("matches branded model labels to provider menu rows without crossing versio
 test("normalizes effort aliases", () => {
   assert.deepEqual(
     Array.from(adapters.recognizeEfforts("ChatGPT", ["Instant", "Extra high", "Pro", "Pro Standard reasoning"])),
-    ["Instant", "Extra High", "Pro"]
+    ["Instant", "XHigh", "Pro", "Pro Standard"]
   );
   assert.deepEqual(
     Array.from(adapters.recognizeEfforts("Claude", ["Low", "xhigh", "Max"])),
@@ -136,6 +342,154 @@ test("normalizes effort aliases", () => {
     Array.from(adapters.recognizeEfforts("Qwen", ["Auto", "Thinking", "Fast"])),
     ["Auto", "Thinking", "Fast"]
   );
+});
+
+test("ChatGPT keeps Chat Pro and Work Astra identities and distinct Pro effort settings", () => {
+  assert.deepEqual(
+    Array.from(adapters.recognizeModels("ChatGPT", ["GPT-6 Pro", "GPT-6 Astra", "GPT-6.1 Sol", "GPT-6 Luna"])),
+    ["GPT-6 Pro", "GPT-6 Astra", "GPT-6.1 Sol", "GPT-6 Luna"]
+  );
+  assert.deepEqual(
+    Array.from(adapters.recognizeEfforts("ChatGPT", ["Pro Extended reasoning", "Pro Standard reasoning", "Pro", "Ultra", "Max"])),
+    ["Max", "Ultra", "Pro", "Pro Standard", "Pro Extended"]
+  );
+  assert.deepEqual(
+    Array.from(adapters.recognizeEfforts("ChatGPT", ["Instant", "GPT-5.5", "GPT-6 Pro"])),
+    ["Instant"],
+    "Pro inside a model identity is not an effort selection"
+  );
+  assert.deepEqual(
+    Array.from(adapters.recognizeEfforts("ChatGPT", ["Model: GPT-6 Pro"])),
+    [],
+    "an aria-label prefix does not turn the Pro model suffix into effort"
+  );
+  assert.deepEqual(
+    Array.from(adapters.recognizeEfforts("ChatGPT", ["GPT-6 Pro Pro Extended"])),
+    ["Pro Extended"],
+    "closed controls may contain both model identity and a distinct effort"
+  );
+  const chatPro = adapters.PROVIDERS.ChatGPT.models.find((model) => model.label === "GPT-6.3 Pro");
+  assert.equal(chatPro.minTier, "Pro");
+  assert.deepEqual(Array.from(chatPro.efforts, (level) => level.label || level), ["Light", "Medium", "High", "XHigh", "Ultra", "Pro"]);
+  for (const label of ["GPT-6 Pro", "GPT-6", "GPT-5.6 Sol", "GPT-5.5", "GPT-5.4"]) {
+    assert.equal(adapters.PROVIDERS.ChatGPT.models.some((model) => model.label === label), false);
+    assert.equal(adapters.nativeModelLabel("ChatGPT", label), label);
+  }
+});
+
+test("Poe preserves complete hyphenated native bot identities", () => {
+  const labels = ["Assistant", "Claude-Sonnet-5.5", "Claude-Opus-5.5", "GPT-6-Astra", "GPT-6.1-Sol", "Gemini-3.7-Flash",
+    "Kimi-K3", "GLM-5.3", "Grok-4.6", "GPT-6.3-Astra", "Claude-Opus-5.6", "Claude-Fable-5.2", "Gemini-4-Neon",
+    "Gemini-Helium", "Gemini-4-Carbon", "Gemini-4-Argon", "Grok-4.7", "Kimi-K3.1-Pro", "Qwen4-Max", "Mistral-Large-4"];
+  assert.deepEqual(Array.from(adapters.recognizeModels("Poe", labels)), labels);
+  for (const label of labels) assert.equal(adapters.nativeModelLabel("Poe", label), label);
+  assert.ok(adapters.modelOptionScore("Claude-Sonnet-5.5", "Claude-Sonnet-5.5 Subscriber") > 0);
+  assert.equal(adapters.modelOptionScore("Claude-Sonnet-5", "Claude-Sonnet-5.5 Subscriber"), 0);
+  assert.deepEqual(Array.from(adapters.PROVIDERS.Poe.models, (model) => model.label), ["Assistant"], "bot inventory is discovered from the native page");
+});
+
+test("current plan gates distinguish selectable models, routing, and reasoning", () => {
+  const { Gemini, Perplexity, Claude, Kimi } = adapters.PROVIDERS;
+  assert.deepEqual(Array.from(Gemini.models, (m) => m.minTier), Array.from(Gemini.tiers));
+  assert.deepEqual(Array.from(Gemini.models[0].efforts), []);
+  for (const model of Gemini.models.slice(1)) {
+    assert.deepEqual(Array.from(model.efforts), ["Low", "Medium", "High"]);
+    assert.equal(model.default, "Low");
+  }
+  assert.deepEqual(Array.from(Perplexity.models.filter((m) => m.minTier === "Max"), (m) => m.label),
+    ["GPT-6.3 Astra", "Claude Opus 5.6", "Claude Opus 5.5", "Claude Fable 5.2"]);
+  assert.equal(Claude.models.find((m) => m.label === "Sonnet 5.6").minTier, "Free");
+  assert.equal(adapters.inferPlan("Claude", { texts: ["Ultra plan"] }).label, "Ultra");
+  assert.equal(adapters.inferPlan("Kimi", { texts: ["K3.1 Pro", "High", "Max"] }).confidence, "low");
+  assert.equal(adapters.inferPlan("Kimi", { texts: ["Kimi Plus"] }).label, "Plus");
+  assert.equal(Kimi.models.some((m) => m.label.includes("Swarm")), false);
+  assert.deepEqual(Array.from(adapters.recognizeEfforts("Kimi", ["High-Speed", "Extra Long"])), []);
+  assert.deepEqual(Array.from(adapters.recognizeEfforts("ChatGPT", ["Ultrafast", "Light"])), ["Light"]);
+  assert.deepEqual(Array.from(adapters.recognizeModes("Copilot", ["Auto", "Smart", "Guided Learning"])), ["Auto", "Smart", "Guided Learning"]);
+});
+
+test("new versions stay distinct across providers, with no truncated model or speed rows", () => {
+  for (const [provider, labels] of [
+    ["ChatGPT", ["GPT-6.2 Sol", "GPT-6.2 Sol Work", "GPT-6.3 Astra", "GPT-6.2 Astra", "GPT-6.1 Terra"]],
+    ["Perplexity", ["Gemini Helium", "Gemini 4 Neon", "Nemotron 3.5 Super VL", "Amazon Ergo 1.0"]],
+    ["DeepSeek", ["DeepSeek V4.1-Flash", "DeepSeek V4-Pro"]],
+    ["Meta AI", ["Muse Spark 1.1", "Muse Wonder Full"]],
+    ["Qwen", ["Qwen3.8-Max-0902", "Qwen4-Max-Preview", "Qwen4-35B-A3B"]],
+    ["Kimi", ["K3.1 Pro", "K3.2 Flash", "Instant", "K3", "K2.8 Preview"]]
+  ]) {
+    assert.deepEqual(Array.from(adapters.recognizeModels(provider, labels)), labels, provider);
+  }
+  for (const speed of ["Standard", "Fast", "Ultrafast"]) assert.equal(adapters.nativeModelLabel("ChatGPT", speed), "");
+  assert.equal(adapters.sanitizeCapabilitySnapshot("Gemini", { schemaVersion: 11, models: ["Gemini 3.5 Flash"] }), null);
+  assert.deepEqual(modelGroups("Kimi", ["Instant", "K3", "K3.2 Flash"], "Instant", ["Instant", "K3"]).older, []);
+});
+
+test("Character.AI keeps style versions and the lite availability tier", () => {
+  const styles = ["PipSqueak 3", "ShortSqueak", "DeepSqueak", "LongSqueak", "PipSqueak 2", "Rawr"];
+  assert.deepEqual(Array.from(adapters.PROVIDERS["Character.AI"].models, (model) => model.label), styles);
+  assert.deepEqual(Array.from(adapters.recognizeModels("Character.AI", styles.map((label) => `${label} New`))), styles);
+  assert.equal(adapters.PROVIDERS["Character.AI"].defaultModel.label, "PipSqueak 3");
+  assert.deepEqual(Array.from(adapters.PROVIDERS["Character.AI"].tiers), ["Free", "c.ai lite", "c.ai+"]);
+  for (const label of ["DeepSqueak", "LongSqueak"]) {
+    assert.equal(adapters.PROVIDERS["Character.AI"].models.find((model) => model.label === label).minTier, "c.ai lite");
+  }
+  assert.equal(adapters.inferPlan("Character.AI", { texts: ["c.ai lite"] }).label, "c.ai lite");
+  assert.equal(adapters.inferPlan("Character.AI", { texts: ["c.ai+"] }).label, "c.ai+");
+  assert.deepEqual(Array.from(adapters.recognizeModels("Character.AI", ["Dynamic", "PipSqueak", "Brainiac"])), ["Dynamic", "PipSqueak", "Braniac"], "observed legacy styles remain distinct");
+});
+
+test("Claude effort catalogs preserve always-thinking and legacy model differences", () => {
+  for (const label of ["Sonnet 5.6", "Opus 5.6", "Fable 5.2", "Sonnet 5.5", "Opus 5.5", "Fable 5.1", "Opus 5"]) {
+    const model = adapters.PROVIDERS.Claude.models.find((entry) => entry.label === label);
+    assert.equal(model.thinkingRequired, true, `${label} always reasons`);
+    assert.equal(model.toggle, undefined, `${label} has no thinking-off fallback`);
+    assert.deepEqual(Array.from(model.efforts), ["Low", "Medium", "High", "Extra High", "Max"]);
+  }
+  const opus46 = adapters.PROVIDERS.Claude.models.find((entry) => entry.label === "Opus 4.6");
+  assert.deepEqual(Array.from(opus46.efforts), ["Low", "Medium", "High", "Max"]);
+  assert.equal(opus46.toggle, "Extended");
+  for (const label of ["Haiku 4.5", "Sonnet 4.6"]) {
+    assert.equal(adapters.PROVIDERS.Claude.models.some((model) => model.label === label), false);
+    assert.equal(adapters.nativeModelLabel("Claude", label), label, "retained workspace choice");
+  }
+  assert.deepEqual(Array.from(adapters.PROVIDERS.Claude.models.find((model) => model.label === "Opus 3").efforts), []);
+});
+
+test("Kimi limits Max effort to K3 family fallbacks", () => {
+  for (const label of ["K3", "K3.1 Pro", "K3.2 Flash"]) {
+    const model = adapters.PROVIDERS.Kimi.models.find((entry) => entry.label === label);
+    assert.deepEqual(Array.from(model.efforts), ["Standard", "High", "Max"]);
+  }
+  const { models, defaultModel } = adapters.PROVIDERS.Kimi;
+  assert.equal(defaultModel.label, "Instant");
+  assert.deepEqual(Array.from(models.find((m) => m.label === "Instant").efforts), ["Standard", "High"]);
+  assert.equal(models.find((m) => m.label === "K3.1 Pro").default, "High");
+  assert.deepEqual(Array.from(models.find((m) => m.label === "K2.8 Preview").efforts), []);
+});
+
+test("Vibe legacy modes and surfaces require native observation", () => {
+  assert.deepEqual(Array.from(adapters.PROVIDERS.Vibe.modes), ["Fast", "Think"]);
+  assert.deepEqual(Array.from(adapters.PROVIDERS.Vibe.detectedModes), ["Research"]);
+  assert.deepEqual(Array.from(adapters.PROVIDERS.Vibe.surfaces), ["Work", "Code"]);
+  assert.deepEqual(Array.from(adapters.PROVIDERS.Vibe.detectedSurfaces), ["Chat"]);
+  assert.deepEqual(Array.from(adapters.recognizeModes("Vibe", ["Fast", "Think"])), ["Fast", "Think"]);
+  assert.deepEqual(Array.from(adapters.recognizeModes("Vibe", ["Research"])), ["Research"]);
+  const current = adapters.recognizeSurfaces("Vibe", [{ text: "Work", checked: true }, { text: "Code", checked: false }]);
+  assert.deepEqual(Array.from(current.surfaces), ["Work", "Code"]);
+  assert.equal(current.active, "Work");
+  const legacy = adapters.recognizeSurfaces("Vibe", [{ text: "Chat", checked: true }, { text: "Work", checked: false }, { text: "Code", checked: false }]);
+  assert.deepEqual(Array.from(legacy.surfaces), ["Work", "Code", "Chat"]);
+  assert.equal(legacy.active, "Chat");
+  const cached = adapters.sanitizeCapabilitySnapshot("Vibe", {
+    schemaVersion: adapters.CAPABILITY_SCHEMA_VERSION,
+    provider: "Vibe",
+    modes: ["Fast", "Think", "Research", "Invented"],
+    surfaces: ["Work", "Code", "Chat", "Invented"],
+    activeSurface: "Chat"
+  });
+  assert.deepEqual(Array.from(cached.modes), ["Fast", "Think", "Research"]);
+  assert.deepEqual(Array.from(cached.surfaces), ["Work", "Code", "Chat"]);
+  assert.equal(cached.activeSurface, "Chat");
 });
 
 test("recognizes effort labels appended to collapsed model controls", () => {
@@ -172,7 +526,7 @@ test("tools and surfaces stay separate from models and modes", () => {
   assert.ok(adapters.PROVIDERS.Qwen.tools.includes("Deep Research"));
   assert.deepEqual(Array.from(adapters.recognizeModes("Qwen", ["Deep Research", "Create Image"])), []);
   assert.deepEqual(Array.from(adapters.recognizeEfforts("Qwen", ["Deep Research"])), []);
-  assert.deepEqual(Array.from(adapters.PROVIDERS.Vibe.surfaces), ["Chat", "Work", "Code"]);
+  assert.deepEqual(Array.from(adapters.PROVIDERS.Vibe.surfaces), ["Work", "Code"]);
   assert.deepEqual(Array.from(adapters.PROVIDERS.ChatGPT.surfaces), ["Chat", "Work"]);
   assert.deepEqual(Array.from(adapters.PROVIDERS.Claude.surfaces), ["Chat", "Cowork"]);
   assert.ok(adapters.PROVIDERS.Kimi.tools.includes("Swarm"));
@@ -234,7 +588,13 @@ test("infers capability class conservatively", () => {
     modelSelector: true,
     efforts: ["Extra High"],
     texts: []
-  }).label, "Pro");
+  }).label, "Plus or workspace");
+  assert.equal(adapters.inferPlan("ChatGPT", {
+    modelSelector: true, models: ["GPT-6 Pro"], efforts: ["Pro"], texts: ["Pro", "GPT-6 Pro"]
+  }).label, "Pro or workspace");
+  assert.equal(adapters.inferPlan("ChatGPT", { texts: ["ChatGPT Pro"] }).label, "Pro");
+  assert.equal(adapters.inferPlan("ChatGPT", { texts: ["Pro plan"] }).label, "Pro");
+  assert.equal(adapters.inferPlan("ChatGPT", { scanned: true, nativeControl: false }).confidence, "low");
   assert.equal(adapters.inferPlan("Claude", {
     scanned: true,
     nativeControl: false,
@@ -335,7 +695,7 @@ test("catalog fallbacks remain visible without pretending to be live-confirmed c
     effortsVerified: true,
     efforts: ["Auto", "Thinking", "Fast"]
   };
-  assert.equal(adapters.liveOptionStatus(qwen, "models", "Qwen3.8-Coder"), "confirmed");
+  assert.equal(adapters.liveOptionStatus(qwen, "models", "Qwen3.8-Coder"), "unverified");
   assert.equal(adapters.liveOptionStatus(qwen, "efforts", "Fast"), "confirmed");
 });
 
@@ -343,6 +703,8 @@ test("submenu and verification fixtures cover the Fable under-report regression"
   assert.equal(adapters.isCapabilitySubmenu("models", "More models", false), true);
   assert.equal(adapters.isCapabilitySubmenu("models", "Selected Fable 5", false), false);
   assert.equal(adapters.isCapabilitySubmenu("models", "GPT-5.6 Sol", true), true);
+  assert.equal(adapters.isCapabilitySubmenu("models", "Default", true), true);
+  assert.equal(adapters.isCapabilitySubmenu("models", "Default", false), false);
   assert.equal(adapters.isCapabilitySubmenu("effort", "Thinking level", true), true);
 
   const partialClaude = adapters.verificationForScan(adapters.PROVIDERS.Claude, {
@@ -449,27 +811,65 @@ test("separate secondary controls verify Qwen efforts and Perplexity modes indep
   assert.equal(deepSeek.primaryOptionsVerified, true);
 });
 
-test("current fallback catalogs reflect the signed-in audit", () => {
+test("ChatGPT restricted models are current-tab only and excluded from stored capabilities", () => {
+  const snapshot = { schemaVersion: adapters.CAPABILITY_SCHEMA_VERSION, provider: "ChatGPT", scanned: true,
+    models: ["GPT Ada", "GPT-Ada", "GPT-6.3 Pro"], modelBadges: { "GPT Ada": ["New"] }, effortModel: "GPT Ada" };
+  const live = adapters.sanitizeCapabilitySnapshot("ChatGPT", snapshot, "", true);
+  assert.deepEqual(Array.from(live.models), ["GPT Ada", "GPT-6.3 Pro"]);
+  const cached = adapters.sanitizeCapabilitySnapshot("ChatGPT", live);
+  assert.doesNotMatch(JSON.stringify(cached), /Ada/i);
+  assert.equal(adapters.sanitizeCapabilitySnapshot("ChatGPT", { ...snapshot, schemaVersion: 12 }), null);
+  assert.equal(adapters.PROVIDERS.ChatGPT.models.some((m) => /Ada/i.test(m.label)), false);
+});
+
+test("a historical conversation label alone cannot disclose a limited ChatGPT model", () => {
+  const ada = { id: "gpt-ada", label: "GPT Ada" };
+  const snapshot = { schemaVersion: adapters.CAPABILITY_SCHEMA_VERSION, provider: "ChatGPT", models: [ada.label], effortModel: ada.label };
+  for (const old of [null, snapshot, { ...snapshot, scanned: true, models: [] }]) {
+    assert.equal(adapters.modelForDisplay("ChatGPT", ada, old).label, "ChatGPT");
+    if (old) assert.doesNotMatch(JSON.stringify(adapters.sanitizeCapabilitySnapshot("ChatGPT", old, "", true)), /Ada/i);
+  }
+  assert.equal(adapters.modelForDisplay("ChatGPT", ada, { ...snapshot, scanned: true }), ada);
+  assert.equal(adapters.modelForDisplay("ChatGPT", { label: "GPT-6.3 Pro" }, null).label, "GPT-6.3 Pro");
+});
+
+test("ChatGPT distinguishes six current levels, alternate spellings and tool controls", () => {
+  const expected = ["Light", "Medium", "High", "XHigh", "Ultra", "Pro"];
+  assert.deepEqual(Array.from(adapters.recognizeEfforts("ChatGPT", ["Light", "Medium", "High", "Ultra", "xhigh", "Extra High", "Pro"])), expected);
+  for (const level of ["Extra High", "X-High", "xhigh", "Reasoning level: XHigh"]) {
+    assert.equal(adapters.chatGPTEffort(level), "XHigh");
+  }
+  for (const label of ["Persistent", "Persistent mode", "Turn on Persistent mode", "XHigh", "Web search", "Skydive", "Think harder"]) {
+    assert.equal(adapters.nativeModelLabel("ChatGPT", label), "", label);
+  }
+  assert.deepEqual(Array.from(adapters.recognizeEfforts("ChatGPT", ["Think harder", "Ultrafast", "GPT-6.3 Pro", "6.3 Pro", "Persistent mode", "Pro plan"])), []);
+  const snapshot = { scanned: true, effortModel: "GPT-6.3 Astra", efforts: expected, models: ["GPT-6.3 Astra"] };
+  assert.equal(adapters.chatProPreset(snapshot), true);
+  assert.equal(adapters.chatProPreset({ ...snapshot, models: ["GPT-6.3 Astra", "GPT-6.3 Pro"] }), false);
+  assert.equal(adapters.chatProPreset({ ...snapshot, effortModel: "GPT-6" }), false);
+});
+
+test("current fallback catalogs reflect the December 28 consumer-site audit", () => {
+  assert.equal(adapters.CATALOG_AUDITED_AT, "2026-12-28");
   assert.deepEqual(
     Array.from(adapters.PROVIDERS.ChatGPT.models.map((model) => model.label)),
-    ["GPT-5.6 Sol", "GPT-5.5", "GPT-5.4", "GPT-5.3", "o3"]
+    ["Default", "GPT-6.3 Pro", "GPT-6.3", "GPT-6.3 Astra", "GPT-6.2 Sol", "GPT-6.1 Terra", "GPT-6.2"]
   );
-  const chatgpt = adapters.PROVIDERS.ChatGPT.models[0];
-  const extraHigh = chatgpt.efforts.find((effort) => effort.label === "Extra High");
+  const chatgpt = adapters.PROVIDERS.ChatGPT.models.find((m) => m.label === "GPT-6.2");
+  const extraHigh = chatgpt.efforts.find((effort) => effort.label === "XHigh");
   assert.equal(extraHigh.minTier, "Pro");
 
   assert.deepEqual(
     Array.from(adapters.PROVIDERS.Claude.models.map((model) => model.label)),
-    ["Fable 5", "Opus 4.8", "Sonnet 5", "Haiku 4.5", "Opus 4.7", "Opus 4.6", "Opus 3", "Sonnet 4.6"]
+    ["Sonnet 5.6", "Haiku 5.5", "Opus 5.6", "Fable 5.2", "Sonnet 5.5", "Opus 5.5", "Fable 5.1", "Opus 5", "Fable 5", "Opus 4.8", "Sonnet 5", "Opus 4.7", "Opus 4.6", "Opus 3"]
   );
-  assert.equal(adapters.PROVIDERS.Claude.models[0].toggle, "Extended");
+  assert.equal(adapters.PROVIDERS.Claude.defaultModel.label, "Sonnet 5.6");
+  assert.equal(adapters.PROVIDERS.Claude.models[0].thinkingRequired, true);
   assert.deepEqual(Array.from(adapters.PROVIDERS.Claude.models[0].efforts), ["Low", "Medium", "High", "Extra High", "Max"]);
 
-  const geminiPro = adapters.PROVIDERS.Gemini.models.find((model) => model.label === "Gemini 3.1 Pro");
-  assert.equal(geminiPro.minTier, "Free");
   assert.deepEqual(
     Array.from(adapters.PROVIDERS.Gemini.models.map((model) => model.label)),
-    ["Gemini 3.1 Flash-Lite", "Gemini 3.5 Flash", "Gemini 3.1 Pro"]
+    ["Auto", "Helium", "Neon", "Carbon"]
   );
   assert.deepEqual(Array.from(adapters.PROVIDERS.Gemini.tiers), ["Free", "AI Plus", "AI Pro", "AI Ultra"]);
 
@@ -489,23 +889,24 @@ test("current fallback catalogs reflect the signed-in audit", () => {
 
   assert.deepEqual(
     Array.from(adapters.PROVIDERS.Perplexity.models.map((model) => model.label)),
-    ["Best", "Sonar 2", "GPT-5.6 Terra", "GPT-5.6 Sol", "Gemini 3.1 Pro", "Claude Sonnet 5",
-      "Claude Opus 4.8", "GLM 5.2", "Kimi K2.6", "Grok 4.5", "Nemotron 3 Ultra"]
+    ["Best", "GPT-6.2 Sol", "GPT-6.3 Astra", "Gemini Helium", "Gemini 4 Neon", "Claude Sonnet 5.6",
+      "Claude Sonnet 5.5", "Claude Opus 5.6", "Claude Opus 5.5", "Claude Fable 5.2", "Kimi K3", "GLM 5.3",
+      "Grok 4.7", "Nemotron 3.5 Super VL"]
   );
   assert.deepEqual(
-    Array.from(adapters.PROVIDERS.Perplexity.modes),
-    ["Search", "Deep Research", "Model council", "Learn step by step"]
+    Array.from(adapters.PROVIDERS.Perplexity.modes, (mode) => typeof mode === "string" ? mode : mode.label),
+    ["Search", "Deep Research", "Model council", "Learn Mode"]
   );
 
-  assert.equal(adapters.PROVIDERS.Qwen.models.length, 16);
-  assert.deepEqual(Array.from(adapters.PROVIDERS.Qwen.models.map((model) => model.label)).slice(0, 2), ["Qwen3.7-Plus", "Qwen3.7-Max"]);
+  assert.deepEqual(Array.from(adapters.PROVIDERS.Qwen.models, (m) => m.label).slice(0, 4),
+    ["Qwen3.7-Plus", "Qwen3.8-Max", "Qwen3.8-Omni-Flash", "Qwen3.7-Max"]);
   assert.ok(adapters.PROVIDERS.Qwen.models.some((model) => model.label === "Qwen3-VL-235B-A22B"));
   assert.deepEqual(Array.from(adapters.PROVIDERS.Qwen.effortLabels), ["Auto", "Thinking", "Fast"]);
 
-  assert.deepEqual(Array.from(adapters.PROVIDERS.Kimi.models.map((model) => model.label)), ["K3", "K3 Swarm", "K2.6"]);
+  assert.deepEqual(Array.from(adapters.PROVIDERS.Kimi.models, (m) => m.label), ["K3.1 Pro", "K3.2 Flash", "Instant", "K3", "K2.8 Preview"]);
   assert.deepEqual(Array.from(adapters.PROVIDERS.Kimi.effortLabels), ["Standard", "High", "Max"]);
   assert.deepEqual(Array.from(adapters.PROVIDERS.Kimi.toggles), []);
-  assert.deepEqual(Array.from(adapters.PROVIDERS.Kimi.tiers), ["Adagio", "Moderato", "Allegretto", "Allegro", "Vivace"]);
+  assert.deepEqual(Array.from(adapters.PROVIDERS.Kimi.tiers), ["Free", "Go", "Plus", "Pro", "Max", "Ultra", "Adagio", "Andante", "Moderato", "Allegretto", "Allegro", "Vivace"]);
   assert.deepEqual(Array.from(adapters.PROVIDERS.Grok.tiers), ["Free", "SuperGrok Lite", "SuperGrok", "SuperGrok Heavy"]);
   assert.equal(Object.keys(adapters.PROVIDERS).filter((name) => name !== "AI").length, 14);
 });
@@ -581,4 +982,11 @@ test("provider controls identify models, modes, bots, styles, and assistants", (
   assert.equal(adapters.PROVIDERS.Poe.selectorKind, "bot");
   assert.equal(adapters.PROVIDERS["Character.AI"].selectorKind, "style");
   assert.equal(adapters.PROVIDERS.Pi.selectorKind, "assistant");
+});
+
+
+test("Kimi translated Swarm labels still select the native Cluster row", () => {
+  assert.ok(adapters.modelOptionScore("K3 Swarm", "Kimi K3 Cluster Parallel agents") > 0);
+  assert.ok(adapters.modelOptionScore("K3 Cluster", "K3 Swarm") > 0);
+  assert.equal(adapters.modelOptionScore("K3 Swarm", "K3.1 Cluster"), 0);
 });

@@ -19,6 +19,20 @@
   const composerAttach = document.querySelector(".composer-attach");
   const voiceButton = document.querySelector('[data-action="start-voice"]');
   const insertMenuItem = document.querySelector("[data-menu-insert]");
+  const nativeFeaturesButton = document.querySelector('[data-action="native-features"]');
+  const nativeFeaturesPlaceholder = document.querySelector("[data-native-features-placeholder]");
+  let nativeFeatureItems = [];
+  const startupScreen = document.querySelector("[data-startup-screen]");
+  const workspace = document.querySelector(".browser-window");
+  let startupComplete = false;
+  let waitingForStreamEnd = false;
+  let startupTimer = 0;
+  let pendingModelSelection = "";
+  let chatSettingPending = null;
+  const pendingToggles = new Map();
+  let settingSequence = 0;
+  let chatSettingTimer = 0;
+  let modelSelectionTimer = 0;
   // "Thinking…" indicator shown between the transcript and composer while the
   // model is working. `optimisticThinkingUntil` keeps it up for a short window
   // right after the user sends, before the host's generating signal arrives;
@@ -27,6 +41,8 @@
   const thinkingEl = document.querySelector("[data-thinking]");
   let optimisticThinkingUntil = 0;
   let sawGeneratingSignal = false;
+  let streamingCaret = null;
+  let streamingCaretAnimationTime = null;
 
   // Photo limits: avatars are tiny (header circle); attached photos can be larger.
   const MAX_AVATAR_BYTES = 1024 * 1024; // 1 MB
@@ -92,10 +108,10 @@
   let aliases = {};
   let hiddenIds = new Set();
   let editingId = "";
-  // First chars of the most recent prompt we asked the host to send. If a later
-  // host sync shows it actually landed in the transcript, we retract any "may not
-  // have sent" warning — an authoritative safety net on top of content.js checks.
-  let pendingSendNeedle = "";
+  // A pending handoff belongs to one frame and one conversation. A late
+  // result may neither clear a newer draft nor restore text into another chat.
+  let pendingSend = null;
+  let restoredSend = null;
   // Tracks the host's current rich-formatting mode. When it flips we rebuild the
   // transcript so messages switch between plain text and formatted blocks.
   let lastRichMode = null;
@@ -119,9 +135,10 @@
   // reconciled (diffed) instead of wiping and rebuilding the whole document.
   let renderedMessages = [];
   // Default to ChatGPT so the model/effort menus match the static HTML default
-  // (GPT-5.6 Sol) before the first host sync arrives.
+  // (ChatGPT) before the first host sync arrives.
   let currentProvider = "ChatGPT";
   let openMenuEl = null;
+  let openMenuTrigger = null;
   let toastTimer = 0;
   const titleRow = document.querySelector(".tabs-title-row");
 
@@ -133,11 +150,11 @@
   );
   if (!PROVIDER_MODELS.AI) PROVIDER_MODELS.AI = [{ label: "Default", minTier: "Free", efforts: [] }];
 
-  // Reasoning selection is skin-owned (the host's effort controls vary and aren't
-  // reliably scrapeable). It resets to the model's default when the model changes,
-  // and is routed to the host best-effort on selection.
+  // Native effort readings remain authoritative even when a later menu scan
+  // omits the active level. Keep that observation scoped to its provider/model.
   let currentEffortLabel = "";
-  let toggleOn = false;
+  let observedEffort = null;
+  const toggleStates = new Map();
   // Selected subscription tier per provider (e.g. { ChatGPT: "Plus" }); anything
   // missing defaults to that provider's lowest tier. Loaded from TIERS_KEY.
   // `hasExplicitTiers` flips once a stored selection exists, so the legacy
@@ -235,26 +252,36 @@
 
   function modelLabelsForMenu(prov = currentProvider) {
     const capabilities = capabilitiesFor(prov);
+    const active = currentModelLabel();
+    const current = ADAPTERS?.liveOnlyModel?.(prov, active) && !capabilities?.models?.includes(active) ? [] : [active].filter(Boolean);
+    // Limit fallback choices to the identified surface. Combined ChatGPT
+    // accounts have no tabs. An observed native row always takes precedence.
+    const surface = capabilities?.activeSurface;
+    const fallback = (currentPlanMode(prov) === "Auto" ? modelsForProvider(prov) : modelsForTier(prov, currentTier(prov)))
+      .filter((model) => !surface || !model.surfaces || model.surfaces.includes(surface))
+      .map((model) => model.label);
     if (usingDetectedCapabilities(prov)) {
       // No native control at all → only the model the host reports as active.
       if (!capabilities.nativeControl && !capabilities.modelSelector) {
-        return [currentModelLabel()].filter(Boolean);
+        return current;
       }
       // A partial model scan merges the catalog. In Auto mode the account tier
       // is often hidden, so retain every known option as explicitly unverified;
       // manual plan mode remains tier-filtered.
-      const fallback = (currentPlanMode(prov) === "Auto"
-        ? modelsForProvider(prov)
-        : modelsForTier(prov, currentTier(prov))).map((model) => model.label);
+      const observed = capabilities.models || [];
+      const preset = prov === "ChatGPT" && ADAPTERS?.chatProPreset?.(capabilities);
       return mergeOptions(
-        [currentModelLabel()],
-        capabilities.models || [],
+        current,
+        preset ? [...observed, "GPT-6.3 Pro"] : observed,
         fallback,
         capabilities.modelsVerified === true
       );
     }
-    return (currentPlanMode(prov) === "Auto" ? modelsForProvider(prov) : modelsForTier(prov, currentTier(prov)))
-      .map((model) => model.label);
+    // A manual tier can narrow the public catalog, but cannot infer eligibility
+    // for a limited rollout. Only this page's live selector supplies such rows.
+    const liveOnly = (capabilities?.models || [])
+      .filter((label) => ADAPTERS?.liveOnlyModel?.(prov, label));
+    return liveOnly.length ? mergeOptions(liveOnly, [], fallback, false) : fallback;
   }
 
   function selectionFailureKey(control, label, prov = currentProvider) {
@@ -262,9 +289,14 @@
   }
 
   function menuOptionSpecs(labels, kind, activeLabel = "") {
-    const capabilities = capabilitiesFor();
+    const snapshot = capabilitiesFor();
+    const modelScoped = kind === "efforts" || kind === "toggles";
+    const capabilities = modelScoped && snapshot?.effortModel
+      && normLabel(snapshot.effortModel) !== normLabel(currentModelLabel()) ? null : snapshot;
     const control = kind === "models" ? "model" : "effort";
     return (labels || []).map((label) => {
+      if (currentProvider === "ChatGPT" && kind === "models" && label === "GPT-6.3 Pro"
+        && ADAPTERS?.chatProPreset?.(capabilities)) return { label, title: t("chatProReasoning") };
       const failureKey = selectionFailureKey(control, label);
       const rejected = rejectedSelections.has(failureKey);
       if (currentPlanMode() !== "Auto" && !rejected) return label;
@@ -330,9 +362,7 @@
     const list = modelsForProvider(prov);
     const n = normLabel(label);
     if (!n) return null;
-    return list.find((m) => normLabel(m.label) === n)
-      || list.find((m) => normLabel(m.label).includes(n) || n.includes(normLabel(m.label)))
-      || null;
+    return list.find((m) => normLabel(m.label) === n) || null;
   }
 
   function findModelEntry(prov, label) {
@@ -351,21 +381,32 @@
   // A model's effective reasoning levels under the current plan selection.
   function effortsFor(entry) {
     const capabilities = capabilitiesFor();
-    if (usingDetectedCapabilities() && capabilities) {
+    const active = observedEffort?.provider === currentProvider
+      && normLabel(observedEffort.model) === normLabel(entry?.label) ? [observedEffort.label] : [];
+    if (usingDetectedCapabilities() && capabilities
+      && (!capabilities.effortModel || normLabel(capabilities.effortModel) === normLabel(entry?.label))) {
       const fallback = effortsForTier(entry, fallbackTier());
-      return mergeOptions([], capabilities.efforts || [], fallback, capabilities.effortsVerified === true);
+      const merged = mergeOptions(active, capabilities.efforts || [], fallback, capabilities.effortsVerified === true);
+      if (currentProvider !== "ChatGPT") return merged;
+      // Keep the slider order stable when the active level changes.
+      return PROVIDER_CONFIG.ChatGPT.effortLabels.filter((name) => merged.includes(name));
     }
-    return effortsForTier(entry, currentPlanMode() === "Auto" ? fallbackTier() : effectiveTierFor(entry));
+    return mergeOptions(active, [], effortsForTier(entry, currentPlanMode() === "Auto" ? fallbackTier() : effectiveTierFor(entry)), false);
   }
 
   function togglesFor(entry) {
     const capabilities = capabilitiesFor();
     const config = PROVIDER_CONFIG[currentProvider] || {};
+    if (currentProvider === "ChatGPT") {
+      if (capabilities?.effortModel && normLabel(capabilities.effortModel) !== normLabel(entry?.label)) return [];
+      return (config.toggles || []).filter((name) => typeof capabilities?.toggleStates?.[name] === "boolean");
+    }
     const fallback = [];
     if (entry?.toggle) fallback.push(entry.toggle);
     if (config.togglesAlwaysPresent) fallback.push(...(config.toggles || []));
-    if (usingDetectedCapabilities() && capabilities) {
-      if (currentPlanMode() === "Auto") fallback.push(...(config.toggles || []));
+    if (usingDetectedCapabilities() && capabilities
+      && (!capabilities.effortModel || normLabel(capabilities.effortModel) === normLabel(entry?.label))) {
+      if (currentPlanMode() === "Auto" && !entry?.thinkingRequired && entry?.toggle) fallback.push(...(config.toggles || []));
       return mergeOptions([], capabilities.toggles || [], fallback, capabilities.togglesVerified === true);
     }
     if (fallback.length) return Array.from(new Set(fallback));
@@ -418,27 +459,45 @@
     if (entry.default && levels.includes(entry.default)) return entry.default;
     const config = PROVIDER_CONFIG[currentProvider] || {};
     if (config.defaultMode && levels.includes(config.defaultMode)) return config.defaultMode;
-    return levels.includes("High") ? "High" : levels[0];
+    // A discovered list establishes available choices, not the active effort.
+    // New models may have a different default; wait for the native reading.
+    return "";
   }
 
-  // The model's default on/off state for its `toggle` modifier (e.g. some models
-  // ship with extended thinking on). False when the model has no toggle.
-  function defaultToggleFor(entry) {
-    return !!(entry && entry.toggle && entry.toggleDefault);
+  // Defaults and scan timestamps belong to the active provider/model only.
+  function resetToggleStates(entry) {
+    toggleStates.clear();
+    pendingToggles.clear();
+    if (entry?.toggle) toggleStates.set(entry.toggle, !!entry.toggleDefault);
+    lastAppliedToggleStateAt = 0;
   }
 
   // Reflect current reasoning state onto the effort control, and disable it for
   // models that expose no reasoning options (e.g. Opus 3).
-  function syncEffortControl() {
+  function syncEffortControl(hostSnapshot = null) {
     if (!effortButton) return;
     const entry = currentModelEntry();
     const items = effortItemsFor(entry);
     const efforts = selectableLevelsFor(entry);
     const hasEfforts = efforts.length > 0;
     const toggles = togglesFor(entry);
-    const toggleName = toggles[0] || "";
-    const hasToggle = toggles.length > 0;
+    // Session storage is shared between tabs. Only this tab's own host
+    // readings may replace the active chat's checked states.
+    if (hostSnapshot?.toggleStates && Number(hostSnapshot.updatedAt) > lastAppliedToggleStateAt
+      && (!hostSnapshot.effortModel || normLabel(hostSnapshot.effortModel) === normLabel(entry?.label))) {
+      for (const name of toggles) {
+        const value = hostSnapshot.toggleStates[name];
+        if (typeof value === "boolean") toggleStates.set(name, value);
+      }
+      lastAppliedToggleStateAt = Number(hostSnapshot.updatedAt);
+    }
     const labelSpan = effortButton.querySelector(".control-label");
+    // Preview only a reversible change. The underlying Map continues to hold
+    // the last confirmed state, including any newer reading from this tab.
+    const preview = currentProvider === "ChatGPT" && chatSettingPending?.toggle;
+    const checked = (name) => preview?.name === name ? preview.on : toggleStates.get(name);
+    const persistent = toggles.includes("Persistent mode") && checked("Persistent mode");
+    effortButton.dataset.persistent = String(!!persistent);
 
     if (!items.length) {
       effortButton.disabled = true;
@@ -447,7 +506,7 @@
       if (labelSpan) labelSpan.textContent = "";
       return;
     }
-    effortButton.disabled = false;
+    effortButton.disabled = waitingForStreamEnd || (currentProvider === "ChatGPT" && !!chatSettingPending);
 
     if (hasEfforts && !efforts.includes(currentEffortLabel)) {
       currentEffortLabel = defaultEffortFor(entry);
@@ -455,17 +514,27 @@
     if (!hasEfforts) currentEffortLabel = "";
 
     const parts = [];
-    if (hasEfforts && currentEffortLabel) parts.push(currentEffortLabel);
-    if (hasToggle) parts.push(`${toggleName} ${toggleOn ? "on" : "off"}`);
+    if (hasEfforts && currentEffortLabel && !persistent) parts.push(currentEffortLabel);
+    for (const name of toggles) parts.push(`${name} ${checked(name) ? "on" : "off"}`);
     const desc = parts.join(" · ") || t("reasoning");
 
     if (labelSpan) {
-      labelSpan.textContent = currentEffortLabel
-        || (hasToggle ? `${toggleName} ${toggleOn ? "on" : "off"}` : "");
+      const pendingLabel = preview && preview.name !== "Persistent mode"
+        ? preview.name + " " + t(preview.on ? "on" : "off") : "";
+      labelSpan.textContent = pendingLabel || (persistent ? "∞ " + t("nativePersistent") : parts[0] || t("reasoning"));
     }
-    effortButton.setAttribute("aria-label", `Reasoning: ${desc}`);
-    effortButton.title = `Reasoning: ${desc}`;
+    const accessibleLabel = parts.length ? `${t("reasoning")}: ${desc}` : t("reasoning");
+    effortButton.setAttribute("aria-label", accessibleLabel);
+    effortButton.title = accessibleLabel;
     effortButton.dataset.effortLevel = normLabel(currentEffortLabel);
+    // A user may have reopened the menu while a switch was being confirmed.
+    if (openMenuTrigger === effortButton && openMenuEl) {
+      openMenuEl.setAttribute("aria-label", accessibleLabel);
+      for (const option of openMenuEl.querySelectorAll('[role="menuitemcheckbox"]')) {
+        const name = option.firstElementChild?.textContent;
+        if (toggles.includes(name)) option.setAttribute("aria-checked", String(!!toggleStates.get(name)));
+      }
+    }
   }
 
   // Show the product-surface switcher (ChatGPT Chat/Work, Claude Chat/Cowork)
@@ -498,18 +567,32 @@
     const matched = matchModelEntry(currentProvider, label);
     const outsideTier = currentPlanMode() !== "Auto" && !!(matched && !isModelAvailable(matched, currentTier()));
     const capabilities = capabilitiesFor();
-    const pickerAvailable = !(usingDetectedCapabilities() && capabilities && !capabilities.modelSelector);
     const providerConfig = PROVIDER_CONFIG[currentProvider] || PROVIDER_CONFIG.AI || {};
     const selectorKind = capabilities?.selectorKind || providerConfig.selectorKind || "model";
     const selectorLabel = capabilities?.selectorLabel || providerConfig.selectorLabel || selectorKind;
     const selectorTitle = selectorLabel.charAt(0).toUpperCase() + selectorLabel.slice(1);
+    const automaticPlan = currentPlanMode() !== "Auto"
+      && !(selectorKind === "mode" ? modesForMenu() : modelLabelsForMenu()).length;
+    const pickerAvailable = !automaticPlan && !(usingDetectedCapabilities() && !capabilities.modelSelector);
 
-    modelButton.disabled = !pickerAvailable;
+    if (!pickerAvailable && openMenuTrigger === modelButton) closeMenu();
+    modelButton.disabled = !pickerAvailable || !!pendingModelSelection || waitingForStreamEnd;
+    modelButton.setAttribute("aria-haspopup", pickerAvailable ? "menu" : "false");
+    modelButton.setAttribute("aria-busy", String(!!pendingModelSelection || waitingForStreamEnd));
     modelButton.dataset.selectorKind = selectorKind;
 
     if (flag) flag.hidden = !outsideTier;
     const availability = ADAPTERS?.availabilityFor ? ADAPTERS.availabilityFor(capabilities) : "unknown";
-    if (outsideTier) {
+    if (pendingModelSelection) {
+      // A restricted option can disappear during confirmation. Keep its
+      // name out of any pending status that could outlive the original account.
+      modelButton.title = ADAPTERS?.liveOnlyModel?.(currentProvider, pendingModelSelection)
+        ? t("selectModel") : t("switchingModel", [pendingModelSelection]);
+      modelButton.setAttribute("aria-label", modelButton.title);
+    } else if (automaticPlan) {
+      modelButton.title = t("automaticModelPlan", [currentProvider, currentTier()]);
+      modelButton.setAttribute("aria-label", label && label !== currentProvider ? `${label}. ${modelButton.title}` : modelButton.title);
+    } else if (outsideTier) {
       const note = `${label} isn't included in the ${currentTier()} ${currentProvider} plan selected in the Shiki popup.`;
       modelButton.title = note;
       modelButton.setAttribute("aria-label", `Select ${selectorLabel}. ${note}`);
@@ -556,53 +639,28 @@
   }
 
   function applyDetectedCapabilities(next) {
-    const sanitized = {};
+    const sanitized = { ...detectedCapabilities };
     if (next && typeof next === "object") {
       Object.entries(next).forEach(([provider, snapshot]) => {
         const accepted = ADAPTERS?.sanitizeCapabilitySnapshot
           ? ADAPTERS.sanitizeCapabilitySnapshot(provider, snapshot, EXTENSION_VERSION)
           : snapshot;
-        if (accepted) sanitized[provider] = accepted;
+        if (!accepted) return;
+        // A storage callback can arrive after a newer live host snapshot.
+        // Keep freshness per provider, replacing complete snapshots so removed
+        // native choices are not merged back from the previous menu.
+        if (sanitized[provider]?.scanned && provider === currentProvider) return;
+        const previousAt = Number(sanitized[provider]?.updatedAt);
+        const incomingAt = Number(accepted.updatedAt);
+        if (Number.isFinite(previousAt) && previousAt > 0
+          && (!Number.isFinite(incomingAt) || incomingAt < previousAt)) return;
+        sanitized[provider] = accepted;
       });
     }
     detectedCapabilities = sanitized;
     syncEffortControl();
     syncModelAvailability();
     syncSurfaceControl();
-  }
-
-  function loadTierPreference() {
-    const applyStored = (stored, legacyPro) => {
-      if (stored && typeof stored === "object") {
-        hasExplicitTiers = true;
-        applyTiers(stored);
-        return;
-      }
-      // First run after updating from the single ChatGPT-Pro toggle: keep those
-      // users' Pro reasoning levels unlocked until they pick tiers themselves.
-      applyTiers(legacyPro ? { ChatGPT: "Pro" } : {});
-    };
-    try {
-      if (typeof chrome !== "undefined" && chrome.storage?.local) {
-        chrome.storage.local.get({ [TIERS_KEY]: null, [LEGACY_CHATGPT_PRO_KEY]: false, [PLAN_MODE_KEY]: {} }, (result) => {
-          applyStored(result[TIERS_KEY], result[LEGACY_CHATGPT_PRO_KEY] === true);
-          applyPlanModes(result[PLAN_MODE_KEY]);
-        });
-        capabilityStorage?.get({ [CAPABILITIES_KEY]: {} }, (result) => {
-          applyDetectedCapabilities(result[CAPABILITIES_KEY]);
-        });
-        return;
-      }
-    } catch {
-      /* fall through to localStorage */
-    }
-    try {
-      applyStored(JSON.parse(localStorage.getItem(TIERS_KEY) || "null"), localStorage.getItem(LEGACY_CHATGPT_PRO_KEY) === "true");
-      applyPlanModes(JSON.parse(localStorage.getItem(PLAN_MODE_KEY) || "{}"));
-      applyDetectedCapabilities(JSON.parse(localStorage.getItem(CAPABILITIES_KEY) || "{}"));
-    } catch {
-      applyTiers({});
-    }
   }
 
   function normalizeImageControl(mode) {
@@ -626,29 +684,6 @@
         insertMenuItem.removeAttribute("tabindex");
         insertMenuItem.removeAttribute("title");
       }
-    }
-  }
-
-  function loadImageControlPreference() {
-    const apply = (mode) => {
-      const normalized = normalizeImageControl(mode);
-      applyImageControl(normalized);
-      lastImageControl = normalized;
-    };
-    try {
-      if (typeof chrome !== "undefined" && chrome.storage?.local) {
-        chrome.storage.local.get({ [IMAGE_CONTROL_KEY]: "composer" }, (result) => {
-          apply(result[IMAGE_CONTROL_KEY]);
-        });
-        return;
-      }
-    } catch {
-      /* fall through to localStorage */
-    }
-    try {
-      apply(localStorage.getItem(IMAGE_CONTROL_KEY));
-    } catch {
-      apply("composer");
     }
   }
 
@@ -696,40 +731,146 @@
     });
   }
 
+  // Images receive a real source only after the initial scroll has placed
+  // them in view. Keep the same box before and after decode.
+  const pendingImages = new WeakMap();
+  const localImages = new Map();
+  let activeImageBatch = null;
+  let imageBatchTimeout = 0;
+  let priorityImageChosen = false;
+  const imageObserver = typeof IntersectionObserver === "function"
+    ? new IntersectionObserver(showVisibleImages, { threshold: 0.00001 })
+    : null;
+
+  function requestImageBatch() {
+    if (activeImageBatch) return;
+    const ids = [];
+    for (const [id, elements] of localImages) {
+      if (elements.some((img) => img.isConnected)) ids.push(id);
+      else localImages.delete(id);
+      if (ids.length === 6) break;
+    }
+    if (!ids.length) return;
+    activeImageBatch = ids;
+    // A handoff can briefly interrupt parent messages. An abandoned batch
+    // cannot hold newer, visible images in the queue forever.
+    imageBatchTimeout = window.setTimeout(() => applyImageBatch({ ids }), 12000);
+    notifyHost("request-images", { ids });
+  }
+
+  function applyImageBatch(message) {
+    if (!activeImageBatch || message.ids?.length !== activeImageBatch.length
+      || !activeImageBatch.every((id, index) => id === message.ids[index])) return;
+    window.clearTimeout(imageBatchTimeout);
+    for (const id of activeImageBatch) {
+      const src = message.images?.find((image) => image.id === id)?.src;
+      for (const img of localImages.get(id) || []) {
+        if (img.isConnected && /^data:image\//i.test(src || "")) img.src = src;
+        img.removeAttribute("aria-busy");
+      }
+      localImages.delete(id);
+    }
+    activeImageBatch = null;
+    requestImageBatch();
+  }
+
+  function showVisibleImages(entries) {
+    const visible = [];
+    for (const entry of entries) {
+      const img = entry.target;
+      if (img.isConnected && (!entry.isIntersecting || !entry.intersectionRect.width || !entry.intersectionRect.height)) continue;
+      imageObserver?.unobserve(img);
+      if (!img.isConnected) continue;
+      const image = pendingImages.get(img);
+      if (!image) continue;
+      pendingImages.delete(img);
+      visible.push({ img, image, rect: entry.intersectionRect, width: entry.boundingClientRect.width });
+    }
+    visible.sort((a, b) => b.rect.width * b.rect.height - a.rect.width * a.rect.height);
+    for (const { img, image, width } of visible) {
+      if (image.src.startsWith("shiki-image:")) {
+        const targets = localImages.get(image.src) || [];
+        targets.push(img);
+        localImages.set(image.src, targets);
+        img.setAttribute("aria-busy", "true");
+        continue;
+      }
+      if (!priorityImageChosen && /^https:/i.test(image.src)) {
+        priorityImageChosen = true;
+        img.fetchPriority = "high";
+      }
+      if (image.srcset && width > 0) {
+        img.sizes = Math.ceil(width) + "px";
+        img.srcset = image.srcset;
+      }
+      img.src = image.src;
+    }
+    requestImageBatch();
+  }
+
+  function releaseTranscriptImages(container) {
+    if (!imageObserver || !container?.childElementCount) return;
+    for (const img of container.querySelectorAll("img:not([src])")) {
+      imageObserver.unobserve(img);
+      pendingImages.delete(img);
+    }
+  }
+
+  function appendTranscriptImage(parent, item, inline = false) {
+    const image = typeof item === "string" ? { src: item } : item;
+    if (!isRenderableImageSrc(image?.src) && !/^shiki-image:\d+$/.test(image?.src)) return;
+    const img = document.createElement("img");
+    if (inline) img.className = "doc-image";
+    img.alt = image.alt || "";
+    img.referrerPolicy = "no-referrer";
+    img.decoding = "async";
+    const known = image.width > 0 && image.height > 0;
+    const width = known ? image.width : 640;
+    const height = known ? image.height : 480;
+    const scale = inline ? 1 : Math.min(1, 360 / Math.max(width, height));
+    img.width = Math.max(1, Math.round(width * scale));
+    img.height = Math.max(1, Math.round(height * scale));
+    img.style.aspectRatio = width + " / " + height;
+    parent.appendChild(img);
+    if (imageObserver) {
+      pendingImages.set(img, image);
+      imageObserver.observe(img);
+    } else if (image.src.startsWith("shiki-image:")) {
+      requestAnimationFrame(() => {
+        const rect = img.getBoundingClientRect();
+        pendingImages.set(img, image);
+        showVisibleImages([{ target: img, isIntersecting: true, intersectionRect: rect, boundingClientRect: rect }]);
+      });
+    } else {
+      img.loading = "lazy";
+      img.src = image.src;
+    }
+  }
+
   // Only render image sources the extension CSP permits (data:/https:/blob:).
   function isRenderableImageSrc(src) {
     return /^(data:image\/|https:\/\/|blob:)/i.test(String(src || "").trim());
   }
 
-  // Persist the avatar to extension storage so it survives reloads and other tabs
-  // pick it up via storage.onChanged. Falls back silently when chrome isn't present.
-  function persistProfileImage(dataUrl) {
-    try {
-      if (typeof chrome !== "undefined" && chrome.storage?.local) {
-        chrome.storage.local.set({ [PROFILE_STORAGE_KEY]: dataUrl });
-      }
-    } catch {
-      /* preview mode (no chrome) — applied in-memory for the session only */
-    }
-  }
-
-  // Set the profile picture from a chosen file. Applied immediately for instant
-  // feedback; persisted so the content script mirrors it on the next sync.
+  // Preview a new avatar while Chrome acknowledges the local change.
   async function handleAvatarFile(fileList) {
-    const file = fileList && fileList[0];
-    if (!file) return;
-    const result = await readImageFile(file, MAX_AVATAR_BYTES);
-    if (!result) {
-      showToast("Couldn't read that image.");
-      return;
+    const file = fileList?.[0];
+    if (!file || avatarInput?.disabled) return;
+    if (avatarInput) avatarInput.disabled = true;
+    const prior = appliedProfileImage;
+    try {
+      const result = await readImageFile(file, MAX_AVATAR_BYTES);
+      if (!result) return showToast(t("imageReadFailed"));
+      if (result.error === "too-large") return showToast(t("imageTooLarge"));
+      applyProfileImage(result.dataUrl);
+      if (globalThis.chrome?.storage?.local) await chrome.storage.local.set({ [PROFILE_STORAGE_KEY]: result.dataUrl });
+      showToast(t("profileUpdated"));
+    } catch {
+      applyProfileImage(prior);
+      showToast(t("preferenceFailed"));
+    } finally {
+      if (avatarInput) avatarInput.disabled = false;
     }
-    if (result.error === "too-large") {
-      showToast(t("imageTooLarge"));
-      return;
-    }
-    persistProfileImage(result.dataUrl);
-    applyProfileImage(result.dataUrl);
-    showToast("Profile picture updated.");
   }
 
   // ---- Composer photo attachments -------------------------------------------
@@ -811,7 +952,7 @@
     renderAttachments();
   }
 
-  function showToast(message) {
+  function showToast(message, notice = "") {
     let toast = document.querySelector(".skin-toast");
     if (!toast) {
       toast = document.createElement("div");
@@ -819,12 +960,58 @@
       toast.setAttribute("role", "status");
       document.body.appendChild(toast);
     }
+    toast.dataset.notice = notice;
     toast.textContent = message;
     // force reflow so the transition replays on repeat failures
     void toast.offsetWidth;
     toast.classList.add("is-visible");
     window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => toast.classList.remove("is-visible"), 4200);
+  }
+
+  function finishStartup(limited = false) {
+    if (startupComplete) return;
+    startupComplete = true;
+    window.clearTimeout(startupTimer);
+    if (startupScreen) startupScreen.hidden = true;
+    if (workspace) {
+      workspace.inert = false;
+      workspace.setAttribute("aria-busy", "false");
+    }
+    // Do not promote an older image the user only encounters after scrolling.
+    requestAnimationFrame(() => requestAnimationFrame(() => { priorityImageChosen = true; }));
+    if (limited) showToast(t("startupStillLoading"));
+    if (!document.hidden && document.hasFocus()) promptLine?.focus({ preventScroll: true });
+  }
+
+  function applyStartupState(startup) {
+    const streaming = startup?.status === "streaming";
+    if (waitingForStreamEnd !== streaming) {
+      waitingForStreamEnd = streaming;
+      syncModelAvailability();
+      syncEffortControl();
+    }
+    // Old content scripts can still send a useful first snapshot during an
+    // extension update. New hosts explicitly gate on live readiness, not cache.
+    if (!startup || streaming || startup.status === "ready" || startup.status === "limited") {
+      finishStartup(startup?.status === "limited");
+    }
+  }
+
+  function setModelSelectionPending(label = "") {
+    pendingModelSelection = label;
+    window.clearTimeout(modelSelectionTimer);
+    if (label) {
+      document.querySelector(".skin-toast")?.classList.remove("is-visible");
+      // The host's bounded switch finishes within 12s. Recover the control if
+      // its content script disappears without sending a terminal result.
+      modelSelectionTimer = window.setTimeout(() => {
+        pendingModelSelection = "";
+        syncModelAvailability();
+        showToast(t("modelSwitchUnconfirmed"));
+      }, 14000);
+    }
+    syncModelAvailability();
   }
 
   function flash(element) {
@@ -858,62 +1045,130 @@
     if (dataKey && button.dataset[dataKey] !== String(value)) button.dataset[dataKey] = value;
   }
 
-  // Persist one skin-only collection (pins / aliases / hidden) to extension
-  // storage, falling back to localStorage when the chrome API isn't available
-  // (e.g. when previewing the skin outside the extension).
-  function persist(key, value) {
-    try {
-      if (typeof chrome !== "undefined" && chrome.storage?.local) {
-        chrome.storage.local.set({ [key]: value });
-        return;
+  // Sidebar edits operate on the extension's local list only. Serialize writes
+  // per collection and keep newer changes separate from in-flight snapshots.
+  const sidebarWrites = new Map();
+
+  function setSidebarValue(key, value) {
+    if (key === PINNED_KEY) pinnedIds = new Set(Array.isArray(value) ? value : []);
+    if (key === HIDDEN_KEY) hiddenIds = new Set(Array.isArray(value) ? value : []);
+    if (key === ALIAS_KEY) aliases = value && typeof value === "object" ? { ...value } : {};
+  }
+
+  function mergeSidebarValue(key, value, changes) {
+    if (key === ALIAS_KEY) {
+      const next = { ...value };
+      for (const [id, text] of changes) {
+        if (text) next[id] = text;
+        else delete next[id];
       }
-    } catch {
-      /* fall through to localStorage */
+      return next;
     }
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-    } catch {
-      /* persistence unavailable — state stays in-memory for the session */
+    const next = new Set(value);
+    for (const [id, on] of changes) {
+      if (on) next.add(id);
+      else next.delete(id);
     }
+    return Array.from(next);
+  }
+
+  async function editSidebar(key, id, value) {
+    if (!id) return;
+    let queue = sidebarWrites.get(key);
+    const idle = !queue;
+    if (!queue) {
+      const saved = key === ALIAS_KEY ? aliases : Array.from(key === PINNED_KEY ? pinnedIds : hiddenIds);
+      queue = { saved, changes: new Map() };
+      sidebarWrites.set(key, queue);
+    }
+    queue.changes.set(id, value);
+    const preview = () => {
+      setSidebarValue(key, mergeSidebarValue(key, queue.saved, queue.changes));
+      renderConversations();
+    };
+    preview();
+    if (!idle) return;
+    const toast = document.querySelector(".skin-toast");
+    if (toast?.textContent === t("preferenceFailed")) toast.classList.remove("is-visible");
+    conversationList?.setAttribute("aria-busy", "true");
+    const storage = globalThis.chrome?.storage?.local;
+    while (queue.changes.size) {
+      const batch = queue.changes;
+      queue.changes = new Map();
+      const next = mergeSidebarValue(key, queue.saved, batch);
+      // Keep the in-flight change in the preview until its outcome is known.
+      const previous = queue.saved;
+      queue.saved = next;
+      let slow = false;
+      const timer = window.setTimeout(() => { slow = true; showToast(t("checkingPreference")); }, 1800);
+      let failed = false;
+      try {
+        if (storage) await storage.set({ [key]: next });
+        else localStorage.setItem(key, JSON.stringify(next));
+      } catch {
+        failed = true;
+        queue.saved = previous;
+      } finally {
+        window.clearTimeout(timer);
+      }
+      if (storage && (slow || failed)) {
+        try {
+          const stored = await storage.get({ [key]: key === ALIAS_KEY ? {} : [] });
+          queue.saved = stored[key];
+          failed = JSON.stringify(queue.saved) !== JSON.stringify(next);
+        } catch { /* keep the last confirmed collection */ }
+      }
+      if (slow) {
+        const notice = document.querySelector(".skin-toast");
+        if (notice?.textContent === t("checkingPreference")) notice.classList.remove("is-visible");
+      }
+      if (failed && Array.from(batch.keys()).some((id) => !queue.changes.has(id))) showToast(t("preferenceFailed"));
+      preview();
+    }
+    sidebarWrites.delete(key);
+    if (!sidebarWrites.size) conversationList?.setAttribute("aria-busy", "false");
   }
 
   function loadStored() {
+    const defaults = {
+      [PINNED_KEY]: [], [HIDDEN_KEY]: [], [ALIAS_KEY]: {}, [IMAGE_CONTROL_KEY]: "composer",
+      [TIERS_KEY]: null, [LEGACY_CHATGPT_PRO_KEY]: false, [PLAN_MODE_KEY]: {}
+    };
     const apply = (data) => {
-      pinnedIds = new Set(Array.isArray(data[PINNED_KEY]) ? data[PINNED_KEY] : []);
-      hiddenIds = new Set(Array.isArray(data[HIDDEN_KEY]) ? data[HIDDEN_KEY] : []);
-      aliases = data[ALIAS_KEY] && typeof data[ALIAS_KEY] === "object" ? data[ALIAS_KEY] : {};
+      for (const key of [PINNED_KEY, HIDDEN_KEY, ALIAS_KEY]) {
+        if (!sidebarWrites.has(key)) setSidebarValue(key, data[key]);
+      }
+      const tiers = data[TIERS_KEY];
+      hasExplicitTiers = !!tiers && typeof tiers === "object";
+      applyTiers(hasExplicitTiers ? tiers : data[LEGACY_CHATGPT_PRO_KEY] === true ? { ChatGPT: "Pro" } : {});
+      applyPlanModes(data[PLAN_MODE_KEY]);
+      lastImageControl = normalizeImageControl(data[IMAGE_CONTROL_KEY]);
+      applyImageControl(lastImageControl);
       renderConversations();
     };
-    const defaults = { [PINNED_KEY]: [], [HIDDEN_KEY]: [], [ALIAS_KEY]: {} };
-    try {
-      if (typeof chrome !== "undefined" && chrome.storage?.local) {
-        chrome.storage.local.get(defaults, (result) => apply(result || defaults));
-        return;
-      }
-    } catch {
-      /* fall through to localStorage */
-    }
-    const readLS = (key, fallback) => {
+    if (globalThis.chrome?.storage?.local) {
       try {
-        const value = JSON.parse(localStorage.getItem(key));
-        return value == null ? fallback : value;
-      } catch {
-        return fallback;
-      }
+        chrome.storage.local.get(defaults, (result) => apply(chrome.runtime.lastError ? defaults : result || defaults));
+      } catch { apply(defaults); }
+      try {
+        capabilityStorage?.get({ [CAPABILITIES_KEY]: {} }, (result) => {
+          if (!chrome.runtime.lastError) applyDetectedCapabilities(result?.[CAPABILITIES_KEY]);
+        });
+      } catch { /* the parent still supplies live controls */ }
+      return;
+    }
+    const read = (key, fallback) => {
+      try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+      catch { return fallback; }
     };
-    apply({
-      [PINNED_KEY]: readLS(PINNED_KEY, []),
-      [HIDDEN_KEY]: readLS(HIDDEN_KEY, []),
-      [ALIAS_KEY]: readLS(ALIAS_KEY, {})
-    });
+    const values = Object.fromEntries(Object.entries(defaults).map(([key, fallback]) => [key, read(key, fallback)]));
+    try { values[IMAGE_CONTROL_KEY] = localStorage.getItem(IMAGE_CONTROL_KEY); } catch { /* use default */ }
+    apply(values);
+    applyDetectedCapabilities(read(CAPABILITIES_KEY, {}));
   }
 
   function togglePin(id) {
-    if (!id) return;
-    if (pinnedIds.has(id)) pinnedIds.delete(id);
-    else pinnedIds.add(id);
-    persist(PINNED_KEY, Array.from(pinnedIds));
-    renderConversations();
+    editSidebar(PINNED_KEY, id, !pinnedIds.has(id));
   }
 
   // The label to show for a chat: a user-set alias wins over the host title.
@@ -923,21 +1178,14 @@
   }
 
   function setAlias(id, value) {
-    if (!id) return;
-    const name = String(value || "").trim();
-    if (name) aliases[id] = name;
-    else delete aliases[id]; // empty name clears the alias (revert to host title)
-    persist(ALIAS_KEY, aliases);
+    editSidebar(ALIAS_KEY, id, String(value || "").trim());
   }
 
   // "Remove from list" hides a chat from the Shiki sidebar only — it does NOT
   // delete the conversation on the underlying provider, so it's non-destructive
   // and reversible (by clearing the stored hidden set).
   function removeConversation(id) {
-    if (!id) return;
-    hiddenIds.add(id);
-    persist(HIDDEN_KEY, Array.from(hiddenIds));
-    renderConversations();
+    editSidebar(HIDDEN_KEY, id, true);
   }
 
   // Inline rename: overlay a text field on top of the row. The overlay lives on
@@ -989,22 +1237,25 @@
   function openRowMenu(rowEl, conversation) {
     closeMenu();
     if (!conversationList || !rowEl) return;
+    const trigger = rowEl.querySelector('[data-action="conversation-menu"]') || document.activeElement;
 
     const pinned = pinnedIds.has(conversation.id);
     const menu = document.createElement("div");
     menu.className = "skin-menu row-menu";
     menu.setAttribute("role", "menu");
-    menu.style.top = `${rowEl.offsetTop + rowEl.offsetHeight - 6}px`;
+    menu.tabIndex = -1;
+    menu.setAttribute("aria-label", trigger.getAttribute("aria-label") || t("moreOptions"));
 
     const addItem = (label, onSelect, danger) => {
       const option = document.createElement("button");
       option.type = "button";
       option.className = `skin-menu-item${danger ? " is-danger" : ""}`;
       option.setAttribute("role", "menuitem");
+      option.tabIndex = -1;
       option.textContent = label;
       option.addEventListener("click", (event) => {
         event.stopPropagation();
-        closeMenu();
+        closeMenu(true);
         onSelect();
       });
       menu.appendChild(option);
@@ -1014,8 +1265,23 @@
     addItem(pinned ? t("unpin") : t("pin"), () => togglePin(conversation.id));
     addItem("Remove from list", () => removeConversation(conversation.id), true);
 
-    conversationList.appendChild(menu);
+    // Portal outside the scrollable list so every action remains reachable.
+    document.body.appendChild(menu);
+    const anchor = rowEl.getBoundingClientRect();
+    const bounds = menu.getBoundingClientRect();
+    const scale = bounds.width / menu.offsetWidth || 1;
+    const margin = 8;
+    const left = Math.max(margin, Math.min(anchor.right - bounds.width, window.innerWidth - bounds.width - margin));
+    const below = anchor.bottom + 4;
+    const top = below + bounds.height <= window.innerHeight - margin
+      ? below : Math.max(margin, anchor.top - bounds.height - 4);
+    menu.style.left = `${left / scale}px`;
+    menu.style.top = `${top / scale}px`;
     openMenuEl = menu;
+    openMenuTrigger = trigger;
+    trigger.setAttribute("aria-haspopup", "menu");
+    trigger.setAttribute("aria-expanded", "true");
+    menu.querySelector("button:not(:disabled)")?.focus({ preventScroll: true });
   }
 
   // Build one conversation row. Host-scraped ids/labels are inserted as
@@ -1084,9 +1350,8 @@
     // Don't rebuild the list while an inline rename is open, or we'd destroy the
     // input (and its caret/selection) mid-edit.
     if (editingId) return;
-    // Likewise, the row overflow menu now lives inside the (scrolling) list, so a
-    // background sync rebuild would wipe it mid-interaction. Hold off until it closes.
-    if (openMenuEl && conversationList.contains(openMenuEl)) return;
+    // Keep a portaled row menu anchored to the same live row during background sync.
+    if (openMenuEl?.classList.contains("row-menu")) return;
     conversations = nextConversations.length ? nextConversations : conversations;
     activeConversationId = activeId || conversations[0]?.id || "current";
 
@@ -1155,8 +1420,10 @@
 
     if (!options.silent) {
       renderedMessages = [];
+      imageObserver?.disconnect();
       if (documentContent) documentContent.textContent = "";
-      pendingSendNeedle = "";
+      if (pendingSend) finishSend({ requestId: pendingSend.requestId, reason: "cancelled" });
+      restoredSend = null;
       scrollToBottomOnLoad = true;
       pendingSwitchId = next.id;
       notifyHost("switch-conversation", { conversationId: next.id, conversation: next });
@@ -1166,11 +1433,22 @@
   }
 
   function applyHostState(state = {}) {
+    const previousProvider = currentProvider;
     if (state.provider) currentProvider = state.provider;
+    if (state.nativeFeatures !== undefined || previousProvider !== currentProvider) syncNativeFeatures(state.nativeFeatures);
+    let hostSnapshot = null;
     if (state.capabilities && typeof state.capabilities === "object") {
       const accepted = ADAPTERS?.sanitizeCapabilitySnapshot
-        ? ADAPTERS.sanitizeCapabilitySnapshot(currentProvider, state.capabilities, EXTENSION_VERSION)
+        ? ADAPTERS.sanitizeCapabilitySnapshot(currentProvider, state.capabilities, EXTENSION_VERSION, true)
         : state.capabilities;
+      hostSnapshot = accepted;
+      if (currentProvider === "ChatGPT" && accepted && openMenuEl) {
+        const prev = capabilitiesFor();
+        const lostOption = prev?.models?.some((label) => ADAPTERS.liveOnlyModel(currentProvider, label) && !accepted.models.includes(label));
+        const persistentChanged = prev?.toggleStates?.["Persistent mode"] !== accepted.toggleStates?.["Persistent mode"];
+        if ((openMenuTrigger === modelButton && lostOption)
+          || (persistentChanged && (openMenuTrigger === effortButton || openMenuTrigger === nativeFeaturesButton))) closeMenu(true);
+      }
       if (accepted) detectedCapabilities = { ...detectedCapabilities, [currentProvider]: accepted };
       if (voiceButton) {
         const ready = accepted?.scanned === true;
@@ -1190,36 +1468,30 @@
     }
 
     if (state.model) {
-      const label = state.model.label || state.model.id || currentModelLabel() || "GPT-5.6 Sol";
+      const label = state.model.label || state.model.id || currentModelLabel() || "ChatGPT";
       updateSelector(modelButton, label, "modelId", state.model.id || normLabel(label).replace(/[^a-z0-9.]+/g, "-"));
     }
 
-    // When the active model changes, reset reasoning to that model's default.
-    // Effort is skin-owned, so we don't let the crude host scrape override a user
-    // choice on every sync.
+    // Model changes discard the previous model's effort observation. A fresh
+    // native reading below takes precedence over the catalog's default.
     const modelLabelNow = currentModelLabel();
-    if (modelLabelNow !== lastModelLabel) {
+    if (modelLabelNow !== lastModelLabel || previousProvider !== currentProvider) {
       const entry = findModelEntry(currentProvider, modelLabelNow);
+      observedEffort = null;
       currentEffortLabel = defaultEffortFor(entry);
-      toggleOn = defaultToggleFor(entry);
+      resetToggleStates(entry);
       lastModelLabel = modelLabelNow;
     }
     if (state.effort?.label) {
       const incoming = String(state.effort.label);
-      const available = effortItemsFor(currentModelEntry()).find((item) => normLabel(item) === normLabel(incoming));
-      if (available && !togglesFor(currentModelEntry()).includes(available)) currentEffortLabel = available;
-    }
-    // The host page is authoritative for feature-toggle state (e.g. Claude's
-    // Extended reasoning switch): apply each fresh scan's reading once.
-    const snapshot = capabilitiesFor();
-    if (snapshot && snapshot.toggleStates && Number(snapshot.updatedAt) > lastAppliedToggleStateAt) {
-      const toggleName = togglesFor(currentModelEntry())[0];
-      if (toggleName && typeof snapshot.toggleStates[toggleName] === "boolean") {
-        toggleOn = snapshot.toggleStates[toggleName];
-        lastAppliedToggleStateAt = Number(snapshot.updatedAt);
+      const canonical = ADAPTERS?.recognizeEfforts?.(currentProvider, [incoming])[0] || incoming;
+      const available = effortItemsFor(currentModelEntry()).find((item) => normLabel(item) === normLabel(canonical)) || canonical;
+      if (!togglesFor(currentModelEntry()).includes(available)) {
+        observedEffort = { provider: currentProvider, model: modelLabelNow, label: available };
+        currentEffortLabel = available;
       }
     }
-    syncEffortControl();
+    syncEffortControl(hostSnapshot);
     syncModelAvailability();
     syncSurfaceControl();
 
@@ -1232,6 +1504,7 @@
     const richNow = state.richFormatting !== false;
     if (lastRichMode !== null && richNow !== lastRichMode && documentContent) {
       renderedMessages = [];
+      imageObserver?.disconnect();
       documentContent.textContent = "";
     }
     lastRichMode = richNow;
@@ -1259,26 +1532,16 @@
 
     if (incomingId && incomingId !== lastSyncedConversationId && hostCaughtUp) {
       renderedMessages = [];
+      imageObserver?.disconnect();
       if (documentContent) documentContent.textContent = "";
       lastSyncedConversationId = incomingId;
+      restoredSend = null;
       scrollToBottomOnLoad = true;
       pendingSwitchId = "";
     }
 
     if (Array.isArray(state.messages) && hostCaughtUp) {
       renderDocumentContent(state.messages);
-      // If the host transcript now shows the prompt we just sent, retract any
-      // stale "may not have sent" warning regardless of what the send probe said.
-      if (pendingSendNeedle) {
-        const landed = state.messages.some((msg) =>
-          msg.author === "user"
-          && (msg.text || "").replace(/\s+/g, " ").trim().toLowerCase().includes(pendingSendNeedle));
-        if (landed) {
-          pendingSendNeedle = "";
-          const toast = document.querySelector(".skin-toast");
-          if (toast) toast.classList.remove("is-visible");
-        }
-      }
     }
 
     if (hostCaughtUp) {
@@ -1288,6 +1551,7 @@
     }
 
     reflectGenerating(!!state.generating);
+    applyStartupState(state.startup);
   }
 
   // Only http(s)/mailto links are turned into anchors; anything else (javascript:,
@@ -1416,14 +1680,7 @@
         hr.className = "doc-hr";
         wrap.appendChild(hr);
       } else if (block.type === "image") {
-        if (isRenderableImageSrc(block.src)) {
-          const img = document.createElement("img");
-          img.className = "doc-image";
-          img.src = block.src;
-          img.alt = block.alt || "";
-          img.loading = "lazy";
-          wrap.appendChild(img);
-        }
+        appendTranscriptImage(wrap, block, true);
       } else {
         const p = document.createElement("p");
         p.dataset.author = role;
@@ -1433,33 +1690,10 @@
     });
   }
 
-  // Lightweight fingerprint of a block AST so streaming formatting updates
-  // (headings/lists/code appearing) trigger a re-render even when collapsed text
-  // hasn't changed yet.
+  // Preserve the full structure and inline marks: formatting, link targets and
+  // same-length image changes can all arrive before the visible text changes.
   function blocksFingerprint(blocks) {
-    if (!blocks || !blocks.length) return "";
-    let chars = 0;
-    const walkRuns = (runs) => {
-      (runs || []).forEach((run) => { chars += String(run.text || "").length; });
-    };
-    const walk = (list) => {
-      (list || []).forEach((block) => {
-        if (block.text) chars += block.text.length;
-        if (block.src) chars += String(block.src).length;
-        if (block.runs) walkRuns(block.runs);
-        if (block.blocks) walk(block.blocks);
-        if (block.items) {
-          block.items.forEach((item) => {
-            walkRuns(item.runs);
-            (item.sublists || []).forEach((sub) => walk([{ type: "list", items: sub.items }]));
-          });
-        }
-        if (block.header) block.header.forEach(walkRuns);
-        if (block.rows) block.rows.forEach((row) => row.forEach(walkRuns));
-      });
-    };
-    walk(blocks);
-    return `${blocks.length}:${chars}`;
+    return blocks && blocks.length ? JSON.stringify(blocks) : "";
   }
 
   // Fill one message wrapper. With a block AST (formatted assistant turn) we
@@ -1473,15 +1707,7 @@
     if (!images || !images.length) return;
     const gallery = document.createElement("div");
     gallery.className = "msg-images";
-    images.forEach((image) => {
-      const src = image && typeof image === "object" ? image.src : image;
-      if (!isRenderableImageSrc(src)) return;
-      const img = document.createElement("img");
-      img.src = src;
-      img.alt = (image && image.alt) || "";
-      img.loading = "lazy";
-      gallery.appendChild(img);
-    });
+    images.forEach((image) => appendTranscriptImage(gallery, image));
     if (gallery.childNodes.length) wrap.appendChild(gallery);
   }
 
@@ -1728,7 +1954,9 @@
       while (i < n && lines[i].trim()
         && !/^(\s{0,3})(`{3,}|~{3,})/.test(lines[i])
         && !/^(\s{0,3})#{1,6}\s+/.test(lines[i])
-        && !/^\s{0,3}>/.test(lines[i])
+        // At the quote-depth limit, consume remaining markers as literal text
+        // instead of leaving the same line unhandled on every outer pass.
+        && !(depth < 6 && /^\s{0,3}>/.test(lines[i]))
         && !/^\s{0,3}([-*_])\s*(\1\s*){2,}$/.test(lines[i])
         && !mdListMarker(lines[i])) {
         para.push(lines[i]); i++;
@@ -1740,6 +1968,10 @@
   }
 
   function fillMessageNode(wrap, role, item) {
+    if (streamingCaret && wrap.contains(streamingCaret)) {
+      streamingCaretAnimationTime = streamingCaret.getAnimations?.()[0]?.currentTime ?? null;
+      streamingCaret.remove();
+    }
     wrap.textContent = "";
     let blocks = item && item.blocks;
     // User prompts arrive as raw text; parse their markdown into the block model
@@ -1780,7 +2012,7 @@
     return wrap;
   }
 
-  const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   // Ease scroll correction after prepending so the viewport doesn't snap abruptly.
   function smoothScrollBy(scroller, delta, onDone) {
@@ -1788,7 +2020,7 @@
       onDone?.();
       return;
     }
-    if (prefersReducedMotion || Math.abs(delta) < 3) {
+    if (reducedMotionQuery.matches || Math.abs(delta) < 3) {
       scroller.scrollTop += delta;
       onDone?.();
       return;
@@ -1797,7 +2029,8 @@
     const duration = Math.min(320, 100 + Math.abs(delta) * 0.12);
     const t0 = performance.now();
     (function frame(now) {
-      const p = Math.min(1, (now - t0) / duration);
+      // Honor changes made while this correction is already animating.
+      const p = reducedMotionQuery.matches ? 1 : Math.min(1, (now - t0) / duration);
       const ease = 1 - Math.pow(1 - p, 3);
       scroller.scrollTop = start + delta * ease;
       if (p < 1) requestAnimationFrame(frame);
@@ -1844,12 +2077,28 @@
       author: role,
       text: body,
       images: gallery,
-      blockKey: "",
-      imageKey: gallery ? gallery.map((im) => im.src || "").join("|").slice(0, 200) : ""
+      blockKey: ""
     });
   }
 
+  // Follow the actual conversation, not blank space from the document's minimum
+  // page height. Rectangles include CSS zoom; scroll offsets do not.
+  function scrollToConversationEnd(scroller) {
+    const tail = document.querySelector(".composer");
+    if (!scroller || !tail) return;
+    const viewport = scroller.getBoundingClientRect();
+    const scale = viewport.height / scroller.offsetHeight || 1;
+    const delta = (tail.getBoundingClientRect().bottom - viewport.bottom) / scale + 32;
+    scroller.scrollTop = Math.max(0, scroller.scrollTop + delta);
+  }
+
   function nearBottom(scroller, threshold = 140) {
+    const tail = document.querySelector(".composer");
+    if (tail) {
+      const viewport = scroller.getBoundingClientRect();
+      const scale = viewport.height / scroller.offsetHeight || 1;
+      return tail.getBoundingClientRect().bottom - viewport.bottom < threshold * scale;
+    }
     return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < threshold;
   }
 
@@ -1863,7 +2112,7 @@
     if (want && wasHidden) {
       const scroller = document.querySelector(".editor-body");
       if (scroller && nearBottom(scroller)) {
-        requestAnimationFrame(() => { scroller.scrollTop = scroller.scrollHeight; });
+        requestAnimationFrame(() => { scrollToConversationEnd(scroller); });
       }
     }
   }
@@ -1872,15 +2121,28 @@
   // assistant turn while the model is actively emitting text.
   function updateStreamingCaret(active) {
     if (!documentContent) return;
-    documentContent.querySelectorAll(".stream-caret").forEach((el) => el.remove());
-    if (!active) return;
     const last = documentContent.lastElementChild;
-    if (!last || last.dataset.author !== "assistant") return;
-    const host = last.lastElementChild || last;
-    const caret = document.createElement("span");
-    caret.className = "stream-caret";
-    caret.setAttribute("aria-hidden", "true");
-    host.appendChild(caret);
+    if (!active || !last || last.dataset.author !== "assistant") {
+      streamingCaret?.remove();
+      streamingCaret = null;
+      streamingCaretAnimationTime = null;
+      return;
+    }
+    const tail = last.lastElementChild;
+    const host = tail && tail !== streamingCaret ? tail : last;
+    if (!streamingCaret) {
+      streamingCaret = document.createElement("span");
+      streamingCaret.className = "stream-caret";
+      streamingCaret.setAttribute("aria-hidden", "true");
+    }
+    if (streamingCaret.parentElement !== host) {
+      const animationTime = streamingCaretAnimationTime
+        ?? streamingCaret.getAnimations?.()[0]?.currentTime;
+      host.appendChild(streamingCaret);
+      const animation = streamingCaret.getAnimations?.()[0];
+      if (animation && typeof animationTime === "number") animation.currentTime = animationTime;
+      streamingCaretAnimationTime = null;
+    }
   }
 
   // Reflect the host's generating state: dots while the model is thinking (no
@@ -1898,7 +2160,7 @@
       sawGeneratingSignal = false;
       optimisticThinkingUntil = 0;
     }
-    const optimistic = Date.now() < optimisticThinkingUntil;
+    const optimistic = !!pendingSend || Date.now() < optimisticThinkingUntil;
     setThinking((generating || optimistic) && !assistantReplying);
     updateStreamingCaret(generating && assistantReplying);
     if (!generating && assistantReplying) optimisticThinkingUntil = 0;
@@ -1908,14 +2170,21 @@
   // it on every sync. Unchanged messages are left in place, the streaming (last)
   // message is updated in place, and genuinely new messages fade in. This removes
   // the choppy full redraw while the model is responding.
+  function sameRenderedMessage(a, b) {
+    if (!a || !b || a.author !== b.author || a.text !== b.text || a.blockKey !== b.blockKey) return false;
+    if (a.images === b.images) return true;
+    return !!a.images && !!b.images && a.images.length === b.images.length
+      && a.images.every((image, index) => {
+        const other = b.images[index];
+        return image.src === other.src && image.alt === other.alt && image.width === other.width
+          && image.height === other.height && image.srcset === other.srcset;
+      });
+  }
+
   function messagesTailMatch(prev, next) {
     if (!prev.length || next.length <= prev.length) return false;
-    const tail = next.slice(-prev.length);
-    return tail.every((message, index) =>
-      message.author === prev[index].author
-      && message.text === prev[index].text
-      && message.blockKey === prev[index].blockKey
-      && (message.imageKey || "") === (prev[index].imageKey || ""));
+    const offset = next.length - prev.length;
+    return prev.every((message, index) => sameRenderedMessage(message, next[index + offset]));
   }
 
   function renderDocumentContent(messages) {
@@ -1930,8 +2199,7 @@
         blockKey: Array.isArray(message.blocks) && message.blocks.length
           ? blocksFingerprint(message.blocks)
           : "",
-        images,
-        imageKey: images ? images.map((im) => im.src || "").join("|").slice(0, 200) : ""
+        images
       };
     });
 
@@ -1946,30 +2214,44 @@
     let common = 0;
     if (!forceRebuild) {
       const max = Math.min(renderedMessages.length, next.length);
-      while (
-        common < max &&
-        renderedMessages[common].author === next[common].author &&
-        renderedMessages[common].text === next[common].text &&
-        renderedMessages[common].blockKey === next[common].blockKey &&
-        (renderedMessages[common].imageKey || "") === (next[common].imageKey || "")
-      ) {
-        common++;
-      }
+      while (common < max && sameRenderedMessage(renderedMessages[common], next[common])) common++;
 
       // Identical to what's shown → do nothing (kills the periodic flicker).
       if (common === renderedMessages.length && common === next.length) return;
-      // Host momentarily has exactly one fewer message that is otherwise a prefix of
-      // ours (our echo isn't scraped yet) → keep the current view until it catches up.
-      if (common === next.length && renderedMessages.length - next.length === 1) return;
+      // Preserve only a pending user echo while the provider accepts the send.
+      // A removed assistant turn is authoritative (for example, regeneration).
+      const lastShown = renderedMessages[renderedMessages.length - 1];
+      if (common === next.length && renderedMessages.length - next.length === 1
+        && lastShown.author === "user" && Date.now() < optimisticThinkingUntil) return;
     }
 
     const stick = !forceRebuild && scroller ? nearBottom(scroller) : false;
     const hadContent = renderedMessages.length > 0;
     const nodes = documentContent.children;
 
+    // When the 200-turn window advances, retain the overlapping DOM (including
+    // loaded images and selection) only after checking the entire overlap.
+    let dropped = 0;
+    if (!forceRebuild && !common && next.length === 200 && renderedMessages.length >= next.length
+      && nodes.length === renderedMessages.length) {
+      const offset = renderedMessages.findIndex((item) => sameRenderedMessage(item, next[0]));
+      if (offset > 0 && renderedMessages.length - offset <= next.length
+        && renderedMessages.slice(offset).every((item, i) => sameRenderedMessage(item, next[i]))) {
+        dropped = offset;
+        common = renderedMessages.length - dropped;
+        for (let i = 0; i < dropped; i++) {
+          if (renderedMessages[i].images) releaseTranscriptImages(nodes[0]);
+          nodes[0].remove();
+        }
+      }
+    }
+
     for (let i = common; i < next.length; i++) {
       if (i < nodes.length) {
+        // An earlier edit does not require rebuilding every following reply.
+        if (!forceRebuild && sameRenderedMessage(renderedMessages[i + dropped], next[i])) continue;
         // Update in place — no remove/re-add, so streaming text doesn't flicker.
+        if (renderedMessages[i + dropped]?.images) releaseTranscriptImages(nodes[i]);
         nodes[i].dataset.author = next[i].author;
         fillMessageNode(nodes[i], next[i].author, next[i]);
       } else {
@@ -1979,15 +2261,16 @@
       }
     }
     while (nodes.length > next.length) {
+      if (renderedMessages[nodes.length - 1 + dropped]?.images) releaseTranscriptImages(documentContent.lastElementChild);
       documentContent.lastElementChild.remove();
     }
 
     renderedMessages = next;
     if (scrollToBottomOnLoad && scroller) {
-      scroller.scrollTop = scroller.scrollHeight;
+      scrollToConversationEnd(scroller);
       scrollToBottomOnLoad = false;
     } else if (stick && scroller) {
-      scroller.scrollTop = scroller.scrollHeight;
+      scrollToConversationEnd(scroller);
     }
   }
 
@@ -2025,55 +2308,159 @@
     conversationList.addEventListener("scroll", requestMore, { passive: true });
   }
 
+  function clearSendNotice() {
+    document.querySelector('.skin-toast[data-notice="send"]')?.classList.remove("is-visible");
+  }
+
+  function finishSend(message) {
+    const draft = pendingSend;
+    if (!draft && message.ok && restoredSend && restoredSend.requestId === message.requestId) {
+      clearSendNotice();
+      if (restoredSend.conversation === lastSyncedConversationId && !pendingAttachments.length
+        && promptLine.textContent === restoredSend.text) promptLine.textContent = "";
+      restoredSend = null;
+      if (message.reconciled) notifyHost("send-reconciled", { requestId: message.requestId });
+      return;
+    }
+    if (!draft || message.requestId !== draft.requestId) return;
+    clearSendNotice();
+    pendingSend = null;
+    window.clearTimeout(draft.timer);
+    promptLine.setAttribute("aria-busy", "false");
+    const label = thinkingEl?.querySelector(".doc-thinking-label");
+    if (label) label.textContent = t("thinking");
+    if (message.ok && !message.reconciled) return;
+    optimisticThinkingUntil = 0;
+    reflectGenerating(false);
+    if (draft.conversation !== lastSyncedConversationId || message.reason === "cancelled") return;
+    if (draft.echo && documentContent?.lastElementChild === draft.echo && renderedMessages.at(-1) === draft.row) {
+      if (draft.images.length) releaseTranscriptImages(draft.echo);
+      draft.echo.remove();
+      renderedMessages.pop();
+    }
+    // A retry that found the original turn only needs to remove its own echo.
+    if (message.ok) return;
+    // Do not overwrite text or files staged while waiting for a slow host.
+    const restore = !promptLine.textContent.trim() && !pendingAttachments.length;
+    if (message.reason === "send-failed" && !draft.images.length) {
+      restoredSend = { requestId: draft.requestId, text: restore ? draft.text : null, conversation: draft.conversation };
+    }
+    if (restore) {
+      promptLine.textContent = draft.text;
+      pendingAttachments = draft.images;
+      renderAttachments();
+    }
+    showToast(t(message.reason === "composer-not-found" ? "sendUnavailable" : "sendUnconfirmed"), "send");
+  }
+
   function submitPrompt() {
     if (!promptLine) return;
+    if (pendingSend) return showToast(t("sending"), "send");
+    if (chatSettingPending || (currentProvider === "ChatGPT" && pendingModelSelection)) {
+      showToast(t("settingPending"));
+      return;
+    }
     const text = promptLine.textContent.replace(/\u200B/g, "").trim();
     const images = pendingAttachments.slice();
     if (!text && !images.length) return;
-    // Echo into the document immediately so the prompt is visibly "sent",
-    // then ask the host page to type + send it into the real composer. No
-    // auto-scroll here — Enter should only submit, never jump the page. (The
-    // transcript still follows a streaming reply if you're already at the bottom.)
+    clearSendNotice();
+    restoredSend = null;
+    const requestId = crypto.randomUUID();
     appendMessage("user", text, images);
+    const timeout = images.length ? 34000 : 9000;
+    pendingSend = {
+      requestId, text, images, conversation: lastSyncedConversationId,
+      echo: documentContent?.lastElementChild, row: renderedMessages.at(-1),
+      timer: window.setTimeout(() => finishSend({ requestId, reason: "send-failed" }), timeout)
+    };
+    promptLine.setAttribute("aria-busy", "true");
     promptLine.textContent = "";
     clearAttachments();
-    // Show the thinking indicator immediately; the host's generating signal takes
-    // over once it arrives (and keeps it accurate for sends made on the host too).
+    const label = thinkingEl?.querySelector(".doc-thinking-label");
+    if (label) label.textContent = t("sending");
     optimisticThinkingUntil = Date.now() + 6000;
     sawGeneratingSignal = false;
     reflectGenerating(false);
-    pendingSendNeedle = text ? text.replace(/\s+/g, " ").trim().slice(0, 18).toLowerCase() : "";
     notifyHost("submit-prompt", {
-      text,
+      requestId, text,
       images: images.map((att) => ({ name: att.name, type: att.type, dataUrl: att.dataUrl }))
     });
   }
 
-  function closeMenu() {
+  function closeMenu(restoreFocus = false) {
     if (openMenuEl) {
       openMenuEl.remove();
       openMenuEl = null;
     }
+    const trigger = openMenuTrigger;
+    openMenuTrigger = null;
+    if (trigger) {
+      trigger.setAttribute("aria-expanded", "false");
+      if (restoreFocus && trigger.isConnected) trigger.focus({ preventScroll: true });
+    }
+  }
+
+  function visibleMenuButtons(menu) {
+    return Array.from(menu.querySelectorAll("button:not(:disabled)"))
+      .filter((button) => !button.closest("[hidden]"));
   }
 
   // `isChecked` is a predicate so a menu can mark several items independently
   // (e.g. a selected reasoning level plus an on/off thinking toggle).
   // `sections` is either a flat array of item strings, or an array of
-  // { title, items } groups — group headings render only when more than one
-  // non-empty group exists, so single-kind menus stay clean.
+  // { title, items, collapsed? } groups. Optional disclosure keeps older
+  // models reachable without making the everyday picker a long scroll.
   function openMenu(align, sections, isChecked, onSelect) {
+    const trigger = document.activeElement;
     closeMenu();
     if (!titleRow) return;
     const menu = document.createElement("div");
     menu.className = "skin-menu";
+    menu.setAttribute("role", "menu");
+    menu.tabIndex = -1;
+    menu.setAttribute("aria-label", trigger.getAttribute("aria-label") || t("selectModel"));
     menu.style[align] = "0";
     const grouped = Array.isArray(sections) && sections.length
       && typeof sections[0] === "object" && sections[0] !== null && Array.isArray(sections[0].items)
       ? sections
       : [{ title: "", items: sections || [] }];
     const populated = grouped.filter((section) => section.items && section.items.length);
-    populated.forEach((section) => {
-      if (section.title && populated.length > 1) {
+    if (!populated.length) return;
+    populated.forEach((section, sectionIndex) => {
+      let itemContainer = menu;
+      if (section.collapsed) {
+        const disclosure = document.createElement("button");
+        disclosure.type = "button";
+        disclosure.className = "skin-menu-item skin-menu-disclosure";
+        disclosure.setAttribute("role", "menuitem");
+        disclosure.setAttribute("aria-expanded", "false");
+        disclosure.tabIndex = -1;
+        const label = document.createElement("span");
+        label.className = "skin-menu-item-label";
+        label.textContent = section.title;
+        disclosure.appendChild(label);
+        const count = document.createElement("span");
+        count.className = "skin-menu-item-status";
+        count.textContent = String(section.items.length);
+        disclosure.appendChild(count);
+        itemContainer = document.createElement("div");
+        itemContainer.className = "skin-menu-group";
+        itemContainer.id = `skin-menu-section-${sectionIndex}`;
+        itemContainer.setAttribute("role", "group");
+        itemContainer.setAttribute("aria-label", section.title);
+        itemContainer.hidden = true;
+        disclosure.setAttribute("aria-controls", itemContainer.id);
+        disclosure.addEventListener("click", (event) => {
+          event.stopPropagation();
+          itemContainer.hidden = !itemContainer.hidden;
+          disclosure.setAttribute("aria-expanded", String(!itemContainer.hidden));
+          disclosure.focus({ preventScroll: true });
+          const revealTarget = itemContainer.hidden ? disclosure : itemContainer.firstElementChild || disclosure;
+          revealTarget.scrollIntoView({ block: "nearest" });
+        });
+        menu.appendChild(disclosure);
+        menu.appendChild(itemContainer);
+      } else if (section.title && populated.length > 1) {
         const heading = document.createElement("div");
         heading.className = "skin-menu-heading";
         heading.textContent = section.title;
@@ -2086,6 +2473,8 @@
         const option = document.createElement("button");
         option.type = "button";
         option.className = "skin-menu-item";
+        option.setAttribute("role", "menuitemcheckbox");
+        option.tabIndex = -1;
         option.setAttribute("aria-checked", String(!!isChecked(label)));
         option.disabled = spec.disabled === true;
         if (spec.title) option.title = spec.title;
@@ -2102,19 +2491,172 @@
         if (!option.disabled) {
           option.addEventListener("click", (event) => {
             event.stopPropagation();
-            closeMenu();
+            closeMenu(true);
             onSelect(label);
           });
         }
-        menu.appendChild(option);
+        itemContainer.appendChild(option);
       });
     });
     titleRow.appendChild(menu);
     openMenuEl = menu;
+    openMenuTrigger = trigger;
+    trigger.setAttribute("aria-haspopup", "menu");
+    trigger.setAttribute("aria-expanded", "true");
+    const visibleOptions = visibleMenuButtons(menu);
+    const selected = visibleOptions.find((button) => button.getAttribute("aria-checked") === "true");
+    const initial = selected || visibleOptions[0] || menu;
+    initial.focus({ preventScroll: true });
+    initial.scrollIntoView({ block: "nearest" });
+  }
+
+  function nativeFeaturesFor(provider, features) {
+    if (provider !== "ChatGPT" || !Array.isArray(features?.items)) return [];
+    const labels = { health: "nativeHealth", dot: "nativeYourDot", interactive: "nativeInteractiveResponse",
+      skydive: "nativeSkydive", persistent: "nativePersistent" };
+    const seen = new Set();
+    return features.items.flatMap((item) => {
+      if (!Object.hasOwn(labels, item?.id) || seen.has(item.id)) return [];
+      seen.add(item.id);
+      // Interactive UI is a property of the current response, not a standing
+      // entitlement. Never offer a stale response action on an empty thread.
+      if (item.id === "interactive" && !(features.interactiveCount > 0 && item.available === true)) return [];
+      return [{ id: item.id, label: t(labels[item.id]), available: item.available === true }];
+    });
+  }
+
+  function syncNativeFeatures(features) {
+    const items = nativeFeaturesFor(currentProvider, features);
+    if (JSON.stringify(items) !== JSON.stringify(nativeFeatureItems)
+      && openMenuEl?.classList.contains("native-features-menu")) closeMenu(true);
+    nativeFeatureItems = items;
+    if (nativeFeaturesButton) nativeFeaturesButton.hidden = !items.length;
+    if (nativeFeaturesPlaceholder) nativeFeaturesPlaceholder.hidden = !!items.length;
+  }
+
+  function openNativeFeaturesMenu(trigger) {
+    if (!trigger || !nativeFeatureItems.length) return;
+    closeMenu();
+    const menu = document.createElement("div");
+    menu.className = "skin-menu native-features-menu";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", t("nativeFeaturesMenu"));
+    menu.tabIndex = -1;
+    nativeFeatureItems.forEach((item) => {
+      const option = document.createElement("button");
+      option.type = "button";
+      option.className = "skin-menu-item";
+      option.setAttribute("role", "menuitem");
+      option.tabIndex = -1;
+      option.textContent = item.label;
+      if (item.id === "persistent" && togglesFor(currentModelEntry()).includes("Persistent mode")) {
+        option.setAttribute("role", "menuitemcheckbox");
+        option.setAttribute("aria-checked", String(!!toggleStates.get("Persistent mode")));
+      }
+      option.disabled = !item.available || (item.id === "persistent" && !!chatSettingPending);
+      option.title = t(item.available ? "nativeFeatureOpen" : "nativeFeatureUnavailable");
+      option.addEventListener("click", (event) => {
+        event.stopPropagation();
+        // Recheck live availability in case a host update removed the feature
+        // between the menu opening and this activation.
+        if (!nativeFeatureItems.some((current) => current.id === item.id && current.available)) return;
+        closeMenu(true);
+        if (item.id === "persistent" && option.getAttribute("role") === "menuitemcheckbox") {
+          const on = option.getAttribute("aria-checked") !== "true";
+          selectChatSetting("Persistent mode", { name: "Persistent mode", on });
+        } else {
+          notifyHost("open-native-feature", { feature: item.id });
+        }
+      });
+      menu.appendChild(option);
+    });
+    document.body.appendChild(menu);
+    const anchor = trigger.getBoundingClientRect();
+    const bounds = menu.getBoundingClientRect();
+    const scale = bounds.width / menu.offsetWidth || 1;
+    const margin = 8;
+    const left = Math.max(margin, Math.min(anchor.left, window.innerWidth - bounds.width - margin));
+    const below = anchor.bottom + 8;
+    const top = below + bounds.height <= window.innerHeight - margin
+      ? below : Math.max(margin, anchor.top - bounds.height - 8);
+    menu.style.left = `${left / scale}px`;
+    menu.style.top = `${top / scale}px`;
+    openMenuEl = menu;
+    openMenuTrigger = trigger;
+    trigger.setAttribute("aria-expanded", "true");
+    (menu.querySelector("button:not(:disabled)") || menu).focus({ preventScroll: true });
+  }
+
+  function showDesktopFeature(feature) {
+    if (currentProvider !== "ChatGPT" || !["persistent", "skydive"].includes(feature)) return;
+    const dialog = document.getElementById("desktop-feature");
+    const persistent = feature === "persistent";
+    dialog.querySelector("h2").textContent = t(persistent ? "nativePersistent" : "nativeSkydive");
+    dialog.querySelector("p").textContent = t(persistent ? "desktopPersistentHelp" : "desktopSkydiveHelp");
+    const link = dialog.querySelector("a");
+    link.textContent = t(persistent ? "openDesktopSettings" : "openDesktopChat");
+    // Public app destinations only. No thread ID, prompt or account data.
+    link.href = persistent ? "codex://settings" : "codex://threads/new";
+    closeMenu();
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function setChatSettingPending(pending) {
+    chatSettingPending = pending;
+    window.clearTimeout(chatSettingTimer);
+    if (pending) {
+      chatSettingTimer = window.setTimeout(() => {
+        if (chatSettingPending !== pending) return;
+        setChatSettingPending(null);
+        // Do not replay an uncertain click. The next selection also reads
+        // the native switch before deciding whether a press is necessary.
+        notifyHost("discover-capabilities");
+        showToast(t("toggleSwitchUnconfirmed", [pending.label]));
+      }, 15000);
+    }
+    effortButton?.setAttribute("aria-busy", String(!!pending));
+    syncEffortControl();
+  }
+
+  function selectChatSetting(label, toggle) {
+    if (chatSettingPending || pendingModelSelection) return;
+    const requestId = ++settingSequence;
+    setChatSettingPending({ label, toggle, requestId });
+    notifyHost("select-effort", { picked: label, toggle, requestId });
+  }
+
+  function hideDocsStyle() {
+    // Every supported tab observes this shared preference and hides its frame.
+    if (typeof chrome !== "undefined" && chrome.storage?.local) {
+      chrome.storage.local.set({ [ENABLED_STORAGE_KEY]: false });
+    } else {
+      notifyHost("toggle-docs-style");
+    }
   }
 
   function handleAction(control, event) {
     const action = control.dataset.action;
+
+    if (action === "open-settings") {
+      flash(control);
+      // Open the real extension action popup, sharing its full settings and
+      // storage-backed on/off control even while the disguise is hidden.
+      if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
+        chrome.runtime.sendMessage({ type: "open-settings" }).then((result) => {
+          if (!result?.ok) showToast(t("openSettingsFailed"));
+        }).catch(() => showToast(t("openSettingsFailed")));
+      } else {
+        showToast(t("openSettingsFailed"));
+      }
+      event.stopPropagation();
+      return;
+    }
+
+    if (action === "native-features") {
+      openNativeFeaturesMenu(control);
+      event.stopPropagation();
+      return;
+    }
 
     if (action === "change-avatar") {
       if (avatarInput) avatarInput.click();
@@ -2124,14 +2666,7 @@
 
     if (action === "toggle-docs-style") {
       flash(control);
-      // This is an extension page, so storage is a more reliable control plane
-      // than crossing the host/iframe boundary. Every supported tab observes the
-      // same preference and hides its own frame immediately.
-      if (typeof chrome !== "undefined" && chrome.storage?.local) {
-        chrome.storage.local.set({ [ENABLED_STORAGE_KEY]: false });
-      } else {
-        notifyHost("toggle-docs-style");
-      }
+      hideDocsStyle();
       event.stopPropagation();
       return;
     }
@@ -2180,13 +2715,16 @@
     }
 
     if (action === "select-model") {
+      if (modelButton?.disabled) return;
       flash(control);
       const capabilities = capabilitiesFor();
       const config = PROVIDER_CONFIG[currentProvider] || PROVIDER_CONFIG.AI || {};
       const selectorKind = capabilities?.selectorKind || config.selectorKind || "model";
       if (selectorKind === "mode") {
         const modes = modesForMenu();
-        const active = capabilities?.activeMode || currentEffortLabel;
+        // The closed control updates before the next full menu scan. Use
+        // the toolbar's current reading when the user immediately reopens it.
+        const active = modes.includes(currentEffortLabel) ? currentEffortLabel : capabilities?.activeMode;
         openMenu("left", menuOptionSpecs(modes, "modes", active), (item) => normLabel(item) === normLabel(active), (label) => {
           if (normLabel(label) === normLabel(active)) return;
           currentEffortLabel = label;
@@ -2201,11 +2739,18 @@
       // show an out-of-tier model the host reported (with the warning flag), in
       // which case no menu row is checked.
       const labels = modelLabelsForMenu();
-      openMenu("left", menuOptionSpecs(labels, "models", current), (item) => normLabel(item) === normLabel(current), (label) => {
-        if (normLabel(label) === normLabel(current)) return;
+      const confirmedModels = usingDetectedCapabilities() ? [current, ...(capabilities?.models || [])] : [];
+      const groups = ADAPTERS?.groupModelChoices?.(currentProvider, labels, current, confirmedModels)
+        || { current: labels, older: [] };
+      openMenu("left", [
+        { title: "", items: menuOptionSpecs(groups.current, "models", current) },
+        { title: t("menuOlderModels"), collapsed: true, items: menuOptionSpecs(groups.older, "models", current) }
+      ], (item) => normLabel(item) === normLabel(current), (label) => {
+        if (pendingModelSelection || normLabel(label) === normLabel(current)) return;
         // The provider page is authoritative. Do not optimistically change the
         // label/reasoning state: if its menu has drifted or the model is gated,
         // Shiki must keep showing the model that is actually active.
+        setModelSelectionPending(label);
         notifyHost("select-model", {
           modelId: normLabel(label).replace(/[^a-z0-9.]+/g, "-"),
           label
@@ -2223,7 +2768,8 @@
       // Present modes, reasoning levels, and feature toggles as labelled
       // groups instead of one undifferentiated list.
       const modes = modesForMenu();
-      const reasoning = effortsFor(entry).filter((label) => !modes.some((mode) => normLabel(mode) === normLabel(label)));
+      const persistent = toggles.includes("Persistent mode") && toggleStates.get("Persistent mode");
+      const reasoning = persistent ? [] : effortsFor(entry).filter((label) => !modes.some((mode) => normLabel(mode) === normLabel(label)));
       openMenu(
         "right",
         [
@@ -2231,11 +2777,18 @@
           { title: t("menuReasoning"), items: menuOptionSpecs(reasoning, "efforts", currentEffortLabel) },
           { title: t("menuFeatures"), items: menuOptionSpecs(toggles, "toggles") }
         ],
-        (item) => (toggles.includes(item) ? toggleOn : normLabel(item) === normLabel(currentEffortLabel)),
+        (item) => (toggles.includes(item) ? !!toggleStates.get(item) : normLabel(item) === normLabel(currentEffortLabel)),
         (label) => {
           // The toggle flips independently; any other item sets the reasoning level.
-          if (toggles.includes(label)) {
-            toggleOn = !toggleOn;
+          const isToggle = toggles.includes(label);
+          if (currentProvider === "ChatGPT") {
+            if (!isToggle && normLabel(label) === normLabel(currentEffortLabel)) return;
+            selectChatSetting(label, isToggle ? { name: label, on: !toggleStates.get(label) } : null);
+            return;
+          }
+          if (isToggle) {
+            if (currentProvider === "DeepSeek") pendingToggles.set(label, ++settingSequence);
+            toggleStates.set(label, !toggleStates.get(label));
           } else {
             if (normLabel(label) === normLabel(currentEffortLabel)) return;
             currentEffortLabel = label;
@@ -2245,7 +2798,8 @@
             picked: label,
             label: currentEffortLabel,
             effortLevel: normLabel(currentEffortLabel),
-            toggle: toggles.includes(label) ? { name: label, on: toggleOn } : null
+            requestId: isToggle ? pendingToggles.get(label) : undefined,
+            toggle: isToggle ? { name: label, on: toggleStates.get(label) } : null
           });
         }
       );
@@ -2274,6 +2828,12 @@
   document.addEventListener("click", (event) => {
     const control = event.target.closest("[data-action]");
     if (control) {
+      if (control === openMenuTrigger && control.dataset.action === "native-features") {
+        closeMenu(true);
+        event.stopPropagation();
+        return;
+      }
+      if (openMenuEl && !openMenuEl.contains(control)) closeMenu();
       handleAction(control, event);
       return;
     }
@@ -2283,9 +2843,34 @@
     }
   });
 
+  // A floating row menu should never linger away from its scrolled anchor.
+  document.addEventListener("scroll", (event) => {
+    if ((openMenuEl?.classList.contains("row-menu") || openMenuEl?.classList.contains("native-features-menu"))
+      && !openMenuEl.contains(event.target)) closeMenu();
+  }, true);
+  window.addEventListener("resize", () => closeMenu());
+
   // Real <button> controls handle Enter/Space natively; the faux-button spans
   // (pin toggle, row menu) need it wired up explicitly for keyboard users.
   document.addEventListener("keydown", (event) => {
+    if (openMenuEl && openMenuEl.contains(event.target)) {
+      if (event.key === "Escape" || event.key === "Tab") {
+        if (event.key === "Escape") event.preventDefault();
+        closeMenu(true);
+        return;
+      }
+      if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+        event.preventDefault();
+        const options = visibleMenuButtons(openMenuEl);
+        if (!options.length) return;
+        const current = options.indexOf(document.activeElement);
+        const next = event.key === "Home" ? 0 : event.key === "End" ? options.length - 1
+          : (current + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length;
+        options[next].focus({ preventScroll: true });
+        options[next].scrollIntoView({ block: "nearest" });
+        return;
+      }
+    }
     if (event.key !== "Enter" && event.key !== " " && event.key !== "Spacebar") return;
     const control = event.target.closest('[data-action][role="button"]');
     if (!control) return;
@@ -2294,6 +2879,10 @@
   });
 
   if (promptLine) {
+    promptLine.addEventListener("input", () => {
+      // An edit owns the draft, even when the user retypes the same words.
+      if (restoredSend) restoredSend.text = null;
+    });
     promptLine.addEventListener("keydown", (event) => {
       // Enter sends; Shift+Enter inserts a newline (chat convention).
       if (event.key === "Enter" && !event.shiftKey) {
@@ -2397,37 +2986,61 @@
     // Pin outbound replies to the verified host origin.
     if (event.origin && event.origin !== "null") hostOrigin = event.origin;
 
+    if (message.requestId && (message.control === "effort" || message.feature === "persistent")) {
+      if (currentProvider === "DeepSeek") {
+        if (pendingToggles.get(message.label) !== message.requestId) return;
+        if (message.type === "selection-result") pendingToggles.delete(message.label);
+      } else if (chatSettingPending?.requestId !== message.requestId) return;
+    }
     if (message.type === "host-state") {
       applyHostState(message.state);
+    } else if (message.type === "images-result") {
+      applyImageBatch(message);
     } else if (message.type === "conversation-switch") {
       // Host-initiated switch: apply silently so we don't echo a user-action event back.
       selectConversation(message.conversation || message.conversationId, { silent: true });
     } else if (message.type === "submit-result") {
-      if (message.ok === false) {
-        // The prompt never reached the host composer, so nothing is generating —
-        // clear the optimistic thinking window along with showing the warning.
-        optimisticThinkingUntil = 0;
-        reflectGenerating(false);
-        showToast(message.reason === "composer-not-found"
-          ? "Couldn't find the message box on this page."
-          : "The message may not have sent — couldn't confirm it on the page.");
-      } else {
-        // A later attempt confirmed the send — clear any stale failure toast.
-        pendingSendNeedle = "";
-        const toast = document.querySelector(".skin-toast");
-        if (toast) toast.classList.remove("is-visible");
-      }
+      finishSend(message);
+    } else if (message.type === "selection-pending" && message.control === "model") {
+      setModelSelectionPending(message.label || currentModelLabel());
+    } else if (message.type === "selection-pending" && message.control === "effort" && currentProvider === "ChatGPT") {
+      if (!chatSettingPending) setChatSettingPending({ label: message.label });
     } else if (message.type === "selection-result" && message.ok === false) {
+      if (message.control === "effort" && currentProvider === "ChatGPT") setChatSettingPending(null);
+      if (message.control === "model") setModelSelectionPending();
+      if (message.reason === "cancelled") return;
+      if (message.control === "model" && ADAPTERS?.liveOnlyModel?.(currentProvider, message.label)) {
+        return showToast(t("modelSwitchUnconfirmed"));
+      }
+      if (message.reason === "persistent-locked") return showToast(t("persistentLocked"));
+      if (message.reason === "setting-unconfirmed") return showToast(t("toggleSwitchUnconfirmed", [message.label]));
+      if (message.reason === "toggle-rejected" && message.toggle && togglesFor(currentModelEntry()).includes(message.toggle.name)) {
+        toggleStates.set(message.toggle.name, message.toggle.on);
+        syncEffortControl();
+        showToast(t("toggleSwitchUnconfirmed", [message.toggle.name]));
+        return;
+      }
       const name = message.control === "effort" ? "reasoning option"
         : message.control === "surface" ? "surface switcher" : "model";
-      if (message.control === "model" || message.control === "effort") {
+      if (message.reason === "option-not-found" && (message.control === "model" || message.control === "effort")) {
         rejectedSelections.add(selectionFailureKey(message.control, message.label || name));
       }
-      showToast(message.reason === "selector-not-found"
-        ? `The ${currentProvider} ${name} control is not available for this account.`
-        : `Couldn't find “${message.label || name}” in the current ${currentProvider} menu. Pick it again to retry.`);
+      showToast(message.reason === "scan-pending" ? t("startupStillLoading")
+        : message.reason === "selection-rejected" ? t("modelSwitchUnconfirmed")
+        : message.reason === "selector-not-found" ? t("nativeControlUnavailable")
+        : t("nativeOptionUnavailable", [message.label || name, currentProvider]));
     } else if (message.type === "selection-result" && message.ok === true) {
+      if (message.control === "effort" && currentProvider === "ChatGPT") {
+        if (typeof message.on === "boolean") toggleStates.set(message.label, message.on);
+        setChatSettingPending(null);
+      }
+      if (message.control === "model") setModelSelectionPending();
       rejectedSelections.delete(selectionFailureKey(message.control, message.label || ""));
+      document.querySelector(".skin-toast")?.classList.remove("is-visible");
+    } else if (message.type === "native-feature-result" && message.ok === false) {
+      if (message.feature === "persistent") setChatSettingPending(null);
+      if (["skydive", "persistent"].includes(message.feature) && message.reason === "not-available") return showDesktopFeature(message.feature);
+      showToast(t("nativeFeatureUnavailable"));
     } else if (message.type === "voice-result" && message.ok === false) {
       showToast(`${currentProvider} voice mode isn't available in this browser or plan.`);
     }
@@ -2435,16 +3048,15 @@
 
   window.addEventListener("load", () => {
     loadStored();
-    loadImageControlPreference();
-    loadTierPreference();
     renderConversations(conversations, activeConversationId);
     // Initialise reasoning state for the default model before any host sync.
     lastModelLabel = currentModelLabel();
     currentEffortLabel = defaultEffortFor(currentModelEntry());
-    toggleOn = defaultToggleFor(currentModelEntry());
+    if (!lastAppliedToggleStateAt) resetToggleStates(currentModelEntry());
     syncEffortControl();
     syncModelAvailability();
-    if (promptLine) promptLine.focus({ preventScroll: true });
+    if (!window.parent || window.parent === window) finishStartup();
+    else if (!startupComplete) startupTimer = window.setTimeout(() => finishStartup(true), 9000);
     setupOverscrollHistoryLoader();
     setupConversationListLoader();
     notifyHost("ready");
@@ -2458,6 +3070,11 @@
         if (area === "session") {
           if (changes[CAPABILITIES_KEY]) applyDetectedCapabilities(changes[CAPABILITIES_KEY].newValue);
           return;
+        }
+        for (const key of [PINNED_KEY, HIDDEN_KEY, ALIAS_KEY]) {
+          if (!changes[key] || sidebarWrites.has(key)) continue;
+          setSidebarValue(key, changes[key].newValue);
+          renderConversations();
         }
         if (changes[IMAGE_CONTROL_KEY]) {
           const mode = normalizeImageControl(changes[IMAGE_CONTROL_KEY].newValue);

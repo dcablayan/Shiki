@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extensionName__",
-  "version": "1.7.1",
+  "version": "3.0.0",
   "description": "__MSG_extensionDescription__",
   "default_locale": "en",
   "icons": {
@@ -71,6 +71,8 @@
       ],
       "js": [
         "provider-adapters.js",
+        "chatgpt-controls.js",
+        "meet-skin.js",
         "content.js"
       ],
       "run_at": "document_end"

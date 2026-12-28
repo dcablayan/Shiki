@@ -1,4 +1,22 @@
 {
+  "nativeControlUnavailable": {
+    "message": "Couldn't open the control on this page. Try Rescan in Shiki settings."
+  },
+  "nativeOptionUnavailable": {
+    "message": "“$1” isn’t in the current $2 menu. Try another option or rescan."
+  },
+  "startupLoading": {
+    "message": "Preparing document"
+  },
+  "startupStillLoading": {
+    "message": "The page is still loading. Controls will update when it’s ready."
+  },
+  "switchingModel": {
+    "message": "Switching to $1…"
+  },
+  "modelSwitchUnconfirmed": {
+    "message": "The model change wasn’t confirmed. Try again."
+  },
   "extensionName": {
     "message": "Shiki Docs Style for AI"
   },
@@ -61,6 +79,36 @@
   },
   "profilePicture": {
     "message": "Profile picture"
+  },
+  "profileDisplayName": {
+    "message": "Display name"
+  },
+  "profileNamePlaceholder": {
+    "message": "You"
+  },
+  "profileNameSaved": {
+    "message": "Display name saved."
+  },
+  "profileNameSaveFailed": {
+    "message": "Couldn’t save the display name. Try again."
+  },
+  "profileVoiceHint": {
+    "message": "Name and picture for the voice view."
+  },
+  "save": {
+    "message": "Save"
+  },
+  "chat": {
+    "message": "Chat"
+  },
+  "closeChat": {
+    "message": "Close chat"
+  },
+  "editProfile": {
+    "message": "Edit profile"
+  },
+  "inCallMessages": {
+    "message": "In-call messages"
   },
   "change": {
     "message": "Change"
@@ -188,6 +236,12 @@
   "newChat": {
     "message": "New chat"
   },
+  "automaticModelPlan": {
+    "message": "$1 chooses the model automatically on the $2 plan."
+  },
+  "toggleSwitchUnconfirmed": {
+    "message": "The change to $1 wasn’t confirmed. Try again."
+  },
   "selectModel": {
     "message": "Select model"
   },
@@ -211,6 +265,24 @@
   },
   "conversationDocument": {
     "message": "Conversation document"
+  },
+  "sending": {
+    "message": "Sending…"
+  },
+  "sendUnconfirmed": {
+    "message": "Couldn’t confirm sending. Check the original chat before trying again."
+  },
+  "sendUnavailable": {
+    "message": "Couldn’t reach the composer. Check the chat and try again."
+  },
+  "savingPreference": {
+    "message": "Saving…"
+  },
+  "checkingPreference": {
+    "message": "Checking the saved setting…"
+  },
+  "preferenceFailed": {
+    "message": "Couldn’t save this change. Try again."
   },
   "thinking": {
     "message": "Thinking…"
@@ -341,6 +413,69 @@
   "switchSurface": {
     "message": "Switch product surface"
   },
+  "endVoiceToReturn": {
+    "message": "End the voice conversation to return."
+  },
+  "liveConversation": {
+    "message": "Live conversation"
+  },
+  "returnToDocument": {
+    "message": "Return to document"
+  },
+  "nativeSkydive": {
+    "message": "Skydive"
+  },
+  "nativePersistent": {
+    "message": "Persistent mode"
+  },
+  "desktopSkydiveHelp": {
+    "message": "Skydive isn’t available on this page. In the ChatGPT desktop app, select Skydive next to your profile. After setup, you can also press Control + Space on Mac."
+  },
+  "desktopPersistentHelp": {
+    "message": "Persistent mode isn’t available on this page. In the ChatGPT desktop app, turn it on in Settings › General. Choose GPT-6.3 Astra in the model picker, then select ∞ beside the reasoning slider."
+  },
+  "desktopDraftNote": {
+    "message": "Your chat and draft stay in this browser."
+  },
+  "desktopClose": {
+    "message": "Close"
+  },
+  "openDesktopChat": {
+    "message": "Open desktop chat"
+  },
+  "openDesktopSettings": {
+    "message": "Open app settings"
+  },
+  "persistentLocked": {
+    "message": "Turn off Persistent mode to change the reasoning level."
+  },
+  "settingPending": {
+    "message": "Wait for ChatGPT to confirm the change before sending."
+  },
+  "chatProReasoning": {
+    "message": "Use GPT-6.3 Astra with Pro reasoning"
+  },
+  "nativeFeaturesMenu": {
+    "message": "ChatGPT features"
+  },
+  "nativeHealth": {
+    "message": "Health"
+  },
+  "nativeYourDot": {
+    "message": "Your dot"
+  },
+  "nativeInteractiveResponse": {
+    "message": "Interactive response"
+  },
+  "nativeFeatureOpen": {
+    "message": "Opens in ChatGPT"
+  },
+  "nativeFeatureUnavailable": {
+    "message": "This feature is not available on this page."
+  },
+  "menuOlderModels": {
+    "message": "Older models"
+  },
   "menuModes": {
     "message": "Mode"
   },
@@ -355,5 +490,11 @@
   },
   "menuUnverified": {
     "message": "Unverified"
+  },
+  "accountMenu": {
+    "message": "Shiki settings"
+  },
+  "openSettingsFailed": {
+    "message": "Open Shiki from the extension icon in your browser toolbar."
   }
 }

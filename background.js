@@ -29,3 +29,40 @@ chrome.commands.onCommand.addListener(async (command) => {
   if (command !== "toggle-skin") return;
   await toggleStoredState();
 });
+
+// The Docs avatar opens the existing settings popup. The native voice view
+// may request only its profile section, from our own top-frame ChatGPT content
+// script. Page postMessage events and subframes cannot use this worker API.
+function canOpenProfileSettings(sender) {
+  if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || !Number.isInteger(sender.tab?.id)) return false;
+  try {
+    const origin = new URL(sender.url).origin;
+    return ["https://chatgpt.com", "https://chat.openai.com"].includes(origin)
+      && new URL(sender.tab.url).origin === origin;
+  } catch {
+    return false;
+  }
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type !== "open-settings") return;
+  const workspaceRequest = sender.id === chrome.runtime.id && sender.url === chrome.runtime.getURL("index.html");
+  const profileRequest = message.section === "profile" && canOpenProfileSettings(sender);
+  if (!workspaceRequest && !profileRequest) return;
+  const options = Number.isInteger(sender.tab?.windowId) ? { windowId: sender.tab.windowId } : {};
+  Promise.resolve().then(async () => {
+    if (message.section === "profile") {
+      try {
+        const storage = chrome.storage.session || chrome.storage.local;
+        await storage.set({ shikiOpenProfileSettings: Date.now() });
+      } catch {
+        // A denied hint must not prevent opening the settings themselves.
+      }
+    }
+    await chrome.action.openPopup(options);
+  }).then(
+    () => sendResponse({ ok: true }),
+    () => sendResponse({ ok: false })
+  );
+  return true;
+});

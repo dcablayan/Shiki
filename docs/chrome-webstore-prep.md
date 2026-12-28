@@ -1,9 +1,10 @@
 # Chrome Web Store Prep
 
-Last reviewed: July 9, 2026.
+Candidate metadata updated: December 28, 2026. Policy references below were last
+reviewed July 9, 2026 and were not rechecked for this UI update.
 
-Launch note: Shiki v1.3.0 is the current Chrome Web Store release package.
-Chrome Web Store is the only currently available public distribution path;
+The last recorded Chrome Web Store version is v1.3.0. The current live listing
+version is unverified. The v3.0.0 package is an unpublished upload candidate.
 Safari is coming soon.
 
 ## Official requirements checked
@@ -51,7 +52,7 @@ Applied compliance changes:
 | Network | No Shiki backend, telemetry, ads, or analytics. May render HTTPS images already present on the AI page. | Privacy policy and dashboard disclosures must not say "no network" absolutely. | Covered in `PRIVACY.md`. |
 | Listing assets | Existing 16/32/48/128 icons, screenshots, and promo tiles are in `store-assets/`. | Store listing needs at least one screenshot and a 128x128 icon; dashboard may request promo assets. | Ready. |
 | Review testing | Functionality requires opening a supported AI provider page. No Shiki account required. | Test instructions are optional but useful if reviewer needs a paid or restricted account. | Drafted in `docs/chrome-webstore-listing.md`. |
-| Packaging | Pinned local build step minifies only the staged Store artifact, validates it, fixes timestamps, and sorts ZIP entries. | Keeps readable source while reducing review/upload size and making identical builds reproducible. | 67,405-byte v1.5.0 candidate; two builds must produce the same SHA-256 before upload. |
+| Packaging | The local build minifies and validates the staged Store files, fixes timestamps, and sorts ZIP entries. | Keeps readable source and makes identical builds reproducible. | The v3.0.0 ZIP passed the archive integrity check. See Current release for its size and checksum. |
 
 ## Data inventory for dashboard
 
@@ -85,16 +86,37 @@ Remaining visual review item: `icons/` should still be reviewed against the bran
 
 ## Current release
 
-- Public version: `1.3.0`.
-- Public distribution: Chrome Web Store now; Safari coming soon.
-- Next candidate: `1.7.1`.
-- Candidate upload package: `dist/shiki-chrome-webstore-v1.7.1.zip`.
-- Candidate size: 84,939 bytes.
-- Candidate SHA-256: `e9e15199d61e386c9b2c9fcc3565ad52205669fd3c2b631e21aab727fd857275`.
-- Candidate focus: verified model and reasoning switching with retry; usable
-  unverified choices; host-hydration frame recovery; and more precise ChatGPT
-  o-series model detection.
-- Launch gate: ChatGPT, Claude, Gemini, Grok, DeepSeek, Perplexity, Vibe, Qwen,
-  and Kimi passed signed-in or active-session selector audits. Copilot, Meta AI,
-  Character.AI, and Poe safely disable unverified selectors while signed out;
-  Pi remains a single-assistant surface by design.
+- Last recorded public Chrome Web Store version: `1.3.0` (current listing unverified).
+- Public distribution: Chrome Web Store and previous GitHub releases; Safari coming soon.
+- Next candidate: `3.0.0` (local candidate pending publication).
+- Candidate upload package: `dist/shiki-chrome-webstore-v3.0.0.zip`.
+- The ZIP contains 127,483 bytes (124.5 KiB).
+- SHA-256 is `c9af524476b08081f8449a89f97492a45fa52100f7aa32aa8f34651b043af4c8`.
+- The build reduced the runtime payload from 714,282 to 389,503 bytes (45.5%) before ZIP compression.
+- The [December 28 model audit](model-audit-2026-12-28.md) covers the updated
+  catalog, public picker observations and limits of the local browser tests.
+- The candidate includes adaptive model discovery, verified switching,
+  GPT-6.3 Pro, six Chat reasoning levels, account-specific model checks,
+  Skydive handoff and Persistent mode controls. It also includes automatic
+  ChatGPT plan handling, independent DeepSeek switches, settings from the
+  avatar and Meet-style ChatGPT voice. The performance update lets users
+  read an active reply during startup, checks for native control changes
+  sooner and preserves unchanged turns when the transcript advances.
+- Check image-heavy conversations both on open and after scrolling. Shiki
+  reserves space for images, requests visible attachments in small batches
+  and reuses an unchanged profile picture while a reply streams.
+- In a test chat, delay the provider's response and press Send twice. A single
+  native submission should occur. Check that unconfirmed sends preserve the
+  draft and that failed settings changes return to the saved value. Repeat
+  with a signed-in test account before publishing. Local fixture timings
+  exclude the provider's network and model generation time.
+- Packaging and ZIP integrity checks passed. The embedded manifest version
+  is `3.0.0`. Earlier feature evidence
+  and its limits are recorded in `docs/native-features-verification-2026-10-16.md`
+  and `docs/cross-provider-verification-2026-10-16.md`. Historical report versions
+  and archive hashes identify the earlier builds that were tested.
+  The older unattributed fixture-console exception remains unresolved; Gemini's
+  browser-owned Live panel and production-generated Intelligent UI remain outside
+  verified coverage. Historical signed-in selector checks do not establish
+  current account availability. Native animation limitations remain documented in
+  `docs/animation-audit-2026-10-04.md`.

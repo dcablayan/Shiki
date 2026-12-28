@@ -20,7 +20,7 @@
          surface (default 0.85 = 15% smaller than the original build). */
       --zoom: 0.85;
       --left-rail: clamp(10px, 0.9vw, 28px);
-      --sidebar-width: clamp(220px, 17.3vw, 540px);
+      --sidebar-width: clamp(240px, 18vw, 440px);
       --sidebar-gap: clamp(0px, 1vw, 32px);
       --page-width: min(1640px, max(560px, calc(100vw / var(--zoom) - var(--ruler-left) - clamp(24px, 8vw, 200px))));
       --ruler-left: calc(var(--left-rail) + var(--sidebar-width) + var(--sidebar-gap));
@@ -61,6 +61,11 @@
       cursor: default;
     }
 
+    :is(button, [role="button"], input):focus-visible {
+      outline: 2px solid var(--blue);
+      outline-offset: 3px;
+    }
+
     svg {
       display: block;
     }
@@ -82,6 +87,62 @@
       clip: rect(0 0 0 0);
       white-space: nowrap;
       border: 0;
+    }
+
+    .startup-screen {
+      position: fixed;
+      inset: 0 auto auto 0;
+      width: calc(100vw / var(--zoom));
+      height: calc(100dvh / var(--zoom));
+      z-index: 10000;
+      display: grid;
+      place-items: center;
+      background: var(--docs-bg);
+    }
+    .startup-screen[hidden] { display: none; }
+    /* Reserve the document layout behind the boot screen. Paint it once
+       the transcript and header have their initial content. */
+    .browser-window[inert][aria-busy="true"] { visibility: hidden; }
+    .startup-mark { display: grid; justify-items: center; gap: 28px; }
+    .startup-logo { width: 56px; height: 72px; }
+    .startup-bar {
+      width: 184px;
+      height: 4px;
+      border-radius: 2px;
+      overflow: hidden;
+      background: #d3e3fd;
+    }
+    .startup-bar::after {
+      content: "";
+      display: block;
+      width: 45%;
+      height: 100%;
+      border-radius: inherit;
+      background: #4285f4;
+      animation: startup-scan 1.3s ease-in-out infinite;
+    }
+    @keyframes startup-scan {
+      from { transform: translateX(-110%); }
+      to { transform: translateX(245%); }
+    }
+    .model-title-button[aria-busy="true"] { position: relative; }
+    .model-title-button[aria-busy="true"] > .icon { visibility: hidden; }
+    .model-title-button[aria-busy="true"]::after {
+      content: "";
+      position: absolute;
+      right: 10px;
+      width: 12px;
+      height: 12px;
+      border: 2px solid #d3e3fd;
+      border-top-color: var(--blue);
+      border-radius: 50%;
+      animation: selection-spin 0.8s linear infinite;
+    }
+    @keyframes selection-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      .startup-bar::after { animation: none !important; transform: translateX(60%); }
+      .model-title-button[aria-busy="true"]::after,
+      .effort-title-button[aria-busy="true"]::after { animation: none !important; }
     }
 
     .browser-window {
@@ -129,6 +190,8 @@
     }
 
     .title-stack {
+      flex: 1 1 auto;
+      margin-right: 24px;
       min-width: 0;
       padding-top: 2px;
     }
@@ -143,7 +206,14 @@
       white-space: nowrap;
     }
 
+    .title-row > [data-conversation-title] {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
     .title-icons {
+      flex: 0 0 auto;
       display: flex;
       align-items: center;
       gap: 15px;
@@ -177,7 +247,101 @@
       background: rgba(60, 64, 67, 0.08);
     }
 
+    .menu-row [data-action="native-features"] {
+      flex: 0 0 auto;
+      cursor: pointer;
+      border-radius: 4px;
+      padding: 4px 6px;
+      margin: -4px -6px;
+      line-height: inherit;
+    }
+
+    .menu-row [data-action="native-features"]:is(:hover, [aria-expanded="true"]) {
+      background: rgba(60, 64, 67, 0.08);
+    }
+
+    .menu-row [hidden] {
+      display: none;
+    }
+
+    .skin-menu.native-features-menu {
+      position: fixed;
+      width: 240px;
+      min-width: 0;
+      max-width: calc(100vw / var(--zoom) - 24px);
+      z-index: 100;
+    }
+
+    .native-features-menu .skin-menu-item::before {
+      display: none;
+    }
+
+    .native-features-menu [aria-checked="true"]::after {
+      content: "✓";
+      margin-left: auto;
+    }
+
+    #desktop-feature {
+      width: min(446px, calc(100vw / var(--zoom) - 40px));
+      max-height: calc(100vh / var(--zoom) - 40px);
+      padding: 26px;
+      border: 0;
+      border-radius: 16px;
+      box-shadow: 0 6px 28px #1f293738, 0 2px 6px #1f29371a;
+      color: var(--ui-text);
+      background: #fff;
+    }
+
+    #desktop-feature::backdrop {
+      background: rgba(32, 33, 36, 0.33);
+    }
+
+    #desktop-feature h2 {
+      margin: 0 0 14px;
+      font-size: 22px;
+      font-weight: 500;
+      color: #202124;
+    }
+
+    #desktop-feature p {
+      margin: 0 0 12px;
+      font-size: 16px;
+      line-height: 1.5;
+    }
+
+    #desktop-feature p + p {
+      color: var(--ui-muted);
+      font-size: 14px;
+    }
+
+    #desktop-feature form {
+      margin-top: 24px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    #desktop-feature :is(button, a) {
+      padding: 11px 18px;
+      border-radius: 24px;
+      font-size: 15px;
+      font-weight: 500;
+      color: #0b57d0;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    #desktop-feature a {
+      background: #0b57d0;
+      color: white;
+    }
+
+    #desktop-feature button:hover { background: #f0f4f9; }
+    #desktop-feature a:hover { background: #0842a0; }
+
     .docs-header-right {
+      flex: 0 0 auto;
       margin-left: auto;
       display: flex;
       align-items: center;
@@ -507,6 +671,7 @@
       background: var(--docs-bg);
       color: #3c4043;
       position: sticky;
+      z-index: 1;
       top: 0;
       align-self: flex-start;
       display: flex;
@@ -585,7 +750,7 @@
     }
 
     .chat-search-input::placeholder {
-      color: #9aa0a6;
+      color: var(--ui-muted);
     }
 
     .chat-search-input::-webkit-search-cancel-button {
@@ -659,9 +824,18 @@
       color: #3c4043;
     }
 
-    .model-title-button:hover,
-    .model-title-button.is-active {
+    .model-title-button:enabled:hover,
+    .model-title-button:enabled.is-active {
       background: #edf2f8;
+    }
+
+    .model-title-button:disabled {
+      cursor: default;
+    }
+
+    .model-title-button:disabled[aria-busy="false"] .icon,
+    .effort-title-button:disabled .icon {
+      display: none;
     }
 
     .model-title-button .icon {
@@ -707,6 +881,29 @@
       white-space: nowrap;
     }
 
+    .effort-title-button[data-persistent="true"] {
+      background: #e8f0fe;
+      color: #174ea6;
+    }
+
+    /* The desktop rail has less space than the mobile toolbar. Match the
+       native infinity button while retaining the full accessible state. */
+    @media (min-width: 701px) {
+      .effort-title-button[data-persistent="true"] .control-label {
+        display: none;
+      }
+
+      .effort-title-button[data-persistent="true"]::before {
+        content: "∞";
+        font-size: 20px;
+        line-height: 1;
+      }
+
+      .tabs-title-row:has(.surface-title-button:not([hidden])) .model-title-button {
+        flex-basis: 100%;
+      }
+    }
+
     .effort-title-button:hover,
     .effort-title-button.is-active {
       background: #edf2f8;
@@ -716,6 +913,23 @@
       opacity: 0.45;
       cursor: default;
       background: none;
+    }
+
+    .effort-title-button[aria-busy="true"] {
+      opacity: 1;
+      color: #174ea6;
+      background: #e8f0fe;
+      cursor: progress;
+    }
+
+    .effort-title-button[aria-busy="true"]::after {
+      content: "";
+      flex: 0 0 10px;
+      height: 10px;
+      border: 2px solid #b5cdf6;
+      border-top-color: #174ea6;
+      border-radius: 50%;
+      animation: selection-spin 0.8s linear infinite;
     }
 
     .effort-title-button .icon {
@@ -779,17 +993,27 @@
       position: relative;
     }
 
+    .tabs-title-row:has(.surface-title-button:not([hidden])) {
+      height: auto;
+      min-height: 36px;
+      flex-wrap: wrap;
+      row-gap: 4px;
+    }
+
     .skin-menu {
       position: absolute;
       top: calc(100% + 4px);
       z-index: 30;
-      min-width: 150px;
-      max-height: 260px;
+      min-width: 240px;
+      max-width: min(420px, calc(100vw / var(--zoom) - 32px));
+      max-height: min(420px, 60dvh);
       overflow-y: auto;
       background: #fff;
-      border-radius: 8px;
+      border-radius: 12px;
       box-shadow: 0 2px 10px rgba(60, 64, 67, 0.28), 0 0 0 1px rgba(60, 64, 67, 0.08);
-      padding: 6px 0;
+      padding: 6px;
+      overscroll-behavior: contain;
+      scrollbar-width: thin;
       font-size: 14px;
       color: #3c4043;
     }
@@ -799,10 +1023,12 @@
       align-items: center;
       gap: 8px;
       width: 100%;
-      height: 34px;
-      padding: 0 14px;
+      min-height: 40px;
+      padding: 9px 10px;
+      border-radius: 6px;
       text-align: left;
-      white-space: nowrap;
+      line-height: 1.35;
+      white-space: normal;
       font: inherit;
       color: inherit;
     }
@@ -813,12 +1039,22 @@
       flex: 0 0 14px;
     }
 
+    .skin-menu-item[aria-checked="true"] {
+      background: #e8f0fe;
+      color: #174ea6;
+      font-weight: 600;
+    }
+
+    .skin-menu-item:focus-visible {
+      outline-offset: -2px;
+    }
+
     .skin-menu-item[aria-checked="true"]::before {
       content: "✓";
       color: #1a73e8;
     }
 
-    .skin-menu-item:hover {
+    .skin-menu-item:not(:disabled):hover {
       background: #f1f3f4;
     }
 
@@ -836,12 +1072,36 @@
     .skin-menu-item-status {
       margin-left: auto;
       padding-left: 12px;
-      color: #9aa0a6;
+      color: var(--ui-muted);
+      flex-shrink: 0;
       font-size: 11px;
       font-weight: 500;
     }
 
+    .skin-menu-disclosure {
+      border-top: 1px solid #e4e9ef;
+      border-radius: 0 0 6px 6px;
+      margin-top: 4px;
+      color: #5f6368;
+    }
+
+    .skin-menu-disclosure::before {
+      content: "›";
+      font-size: 20px;
+      line-height: 14px;
+      text-align: center;
+    }
+
+    .skin-menu-disclosure[aria-expanded="true"]::before {
+      transform: rotate(90deg);
+    }
+
+    .skin-menu-group[hidden] {
+      display: none;
+    }
+
     .skin-toast {
+      visibility: hidden;
       position: fixed;
       left: 50%;
       bottom: 28px;
@@ -861,6 +1121,7 @@
     }
 
     .skin-toast.is-visible {
+      visibility: visible;
       opacity: 1;
       transform: translateX(-50%) translateY(0);
     }
@@ -927,11 +1188,16 @@
       background: transparent;
       display: flex;
       align-items: center;
-      gap: clamp(10px, 0.8vw, 24px);
-      padding: 0 clamp(16px, 1.3vw, 40px);
+      gap: 9px;
+      padding: 0 14px;
+      position: relative;
       color: #3c4043;
       font-size: clamp(14px, 0.75vw, 22px);
       font-weight: 700;
+    }
+
+    .tab-row:focus-within {
+      background: #eef3f9;
     }
 
     .tab-row:hover {
@@ -973,6 +1239,7 @@
       transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
     }
 
+    .tab-row:focus-within .tab-pin,
     .tab-row:hover .tab-pin,
     .tab-row.is-pinned .tab-pin,
     .tab-pin:focus-visible {
@@ -1005,6 +1272,7 @@
       transition: opacity 0.12s ease, background 0.12s ease;
     }
 
+    .tab-row:focus-within .tab-actions,
     .tab-row:hover .tab-actions,
     .tab-actions:focus-visible {
       opacity: 1;
@@ -1019,10 +1287,35 @@
       height: clamp(16px, 0.78vw, 22px);
     }
 
+    /* Keep the full title readable until row actions are needed. */
+    @media (hover: hover) and (min-width: 701px) {
+      .tab-pin,
+      .tab-actions {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+      }
+
+      .tab-actions { right: 8px; }
+      .tab-pin { right: 38px; }
+      .tab-row.is-pinned .tab-pin { right: 8px; }
+      .tab-row.is-pinned .tab-label { padding-right: 28px; }
+
+      .tab-row:is(:hover, :focus-within) .tab-pin { right: 38px; }
+      .tab-row:is(:hover, :focus-within) .tab-label { padding-right: 60px; }
+    }
+
+    @media (hover: none), (max-width: 700px) {
+      .tab-pin,
+      .tab-actions { opacity: 1; }
+    }
+
     .skin-menu.row-menu {
-      top: 0;
-      right: clamp(8px, 0.8vw, 16px);
-      left: auto;
+      position: fixed;
+      width: 280px;
+      min-width: 0;
+      max-width: calc(100vw / var(--zoom) - 24px);
+      z-index: 100;
     }
 
     .skin-menu-item.is-danger {
@@ -1070,7 +1363,7 @@
     }
 
     .doc-content {
-      margin: 192px 194px;
+      margin: 96px clamp(48px, 6vw, 128px);
       min-height: 680px;
       font-size: 18px;
       line-height: 1.55;
@@ -1088,12 +1381,18 @@
 
     .prompt-line:empty::before {
       content: attr(data-placeholder);
-      color: #9aa0a6;
+      color: var(--ui-muted);
       pointer-events: none;
     }
 
     .composer {
       max-width: 1040px;
+    }
+
+    .prompt-line:focus-visible {
+      border-radius: 3px;
+      outline: 2px solid #a8c7fa;
+      outline-offset: 5px;
     }
 
     .composer-row {
@@ -1421,8 +1720,10 @@
       margin: 22px 0;
     }
 
-    .document-transcript .doc-image {
+    .document-transcript .doc-image,
+    .document-transcript .msg-images img {
       display: block;
+      object-fit: contain;
       max-width: 100%;
       height: auto;
       margin: 6px 0 20px;
@@ -1439,13 +1740,8 @@
     }
 
     .document-transcript .msg-images img {
-      max-width: 360px;
+      max-width: min(360px, 100%);
       max-height: 360px;
-      width: auto;
-      height: auto;
-      border-radius: 8px;
-      border: 1px solid #e1e4e8;
-      background: #f6f8fa;
     }
 
     .document-transcript .msg[data-author="user"] .msg-images {
@@ -1669,12 +1965,189 @@
       }
     }
 
+    /* Keep the model controls and composer reachable on narrow extension frames. */
+    @media (max-width: 700px) {
+      .docs-header {
+        padding: 10px 14px;
+        gap: 10px;
+      }
+
+      .docs-logo {
+        margin-right: 0;
+        flex: 0 0 auto;
+      }
+
+      .title-stack {
+        margin-right: 0;
+        flex: 1 1 auto;
+      }
+
+      .title-row {
+        font-size: 18px;
+      }
+
+      .title-row > [data-conversation-title] {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .title-icons,
+      .docs-header-right > .icon {
+        display: none;
+      }
+
+      .menu-row {
+        gap: 14px;
+        font-size: 14px;
+        white-space: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+
+      /* Keep real ChatGPT feature access in view. The omitted labels are
+         decorative; File, Insert, and Extensions retain the Docs-style row. */
+      .menu-row:has([data-action="native-features"]:not([hidden])) > :is(
+        [data-i18n="edit"], [data-i18n="view"], [data-i18n="format"],
+        [data-i18n="tools"], [data-i18n="help"]
+      ) {
+        display: none;
+      }
+
+      .docs-header-right {
+        flex: 0 0 auto;
+        gap: 8px;
+      }
+
+      .share-button {
+        height: 38px;
+        font-size: 14px;
+      }
+
+      .share-main {
+        min-width: 0;
+        padding: 0 10px;
+      }
+
+      .share-caret {
+        width: 24px;
+      }
+
+      .toolbar-zone {
+        padding: 0 12px;
+      }
+
+      .toolbar-pill {
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+
+      .toolbar-pill > * {
+        flex-shrink: 0;
+      }
+
+      .ruler-row,
+      .vertical-ruler,
+      .document-gap,
+      .side-collapse {
+        display: none;
+      }
+
+      .editor-body {
+        flex-direction: column;
+        padding-bottom: 20px;
+      }
+
+      .document-tabs {
+        width: 100%;
+        height: auto;
+        flex: 0 0 auto;
+        position: relative;
+        padding: 12px 16px;
+        display: grid;
+        grid-template-columns: 42px minmax(0, 1fr);
+        gap: 10px;
+      }
+
+      .new-chat-button {
+        margin: 0;
+        padding: 0;
+        justify-content: center;
+      }
+
+      .new-chat-label {
+        display: none;
+      }
+
+      .tabs-title-row {
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+
+      .model-title-button {
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      .model-title-button .control-label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .chat-search,
+      .conversation-list {
+        grid-column: 1 / -1;
+        margin: 0;
+      }
+
+      .conversation-list {
+        max-height: 120px;
+      }
+
+      .skin-menu {
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+      }
+
+      .skin-menu-item {
+        height: auto;
+        min-height: 38px;
+        white-space: normal;
+        padding: 8px 12px;
+      }
+
+      .skin-menu-item-status {
+        flex-shrink: 0;
+      }
+
+      .document-page {
+        width: 100%;
+        flex: 1 0 auto;
+        min-height: 480px;
+        margin: 0;
+      }
+
+      .doc-content {
+        margin: 32px 22px;
+        min-height: 380px;
+      }
+
+      .composer-row .prompt-line {
+        min-width: 0;
+      }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *,
       *::before,
       *::after {
         animation-duration: 0.001ms !important;
         animation-iteration-count: 1 !important;
+        transition-duration: 0s !important;
         scroll-behavior: auto !important;
       }
     }
@@ -1826,7 +2299,13 @@
     </symbol>
   </svg>
 
-  <main class="browser-window" aria-label="Docs-style AI chat workspace" data-i18n-aria-label="workspaceLabel">
+  <div class="startup-screen" data-startup-screen>
+    <div class="startup-mark">
+      <svg class="startup-logo" aria-hidden="true"><use href="#i-docs-logo"/></svg>
+      <div class="startup-bar" role="progressbar" aria-label="Preparing document" data-i18n-aria-label="startupLoading"></div>
+    </div>
+  </div>
+  <main class="browser-window" inert aria-busy="true" aria-label="Docs-style AI chat workspace" data-i18n-aria-label="workspaceLabel">
     <section class="docs-shell">
       <header class="docs-header">
         <div class="docs-logo" aria-hidden="true"><svg><use href="#i-docs-logo"/></svg></div>
@@ -1840,7 +2319,7 @@
             </span>
           </div>
           <nav class="menu-row" aria-label="Document menu" data-i18n-aria-label="documentMenu">
-            <span data-i18n="file">File</span><span data-i18n="edit">Edit</span><span data-i18n="view">View</span><span data-menu-insert data-i18n="insert">Insert</span><span data-i18n="format">Format</span><span data-i18n="tools">Tools</span><span data-i18n="extensions">Extensions</span><span data-i18n="help">Help</span>
+            <span data-i18n="file">File</span><span data-i18n="edit">Edit</span><span data-i18n="view">View</span><span data-menu-insert data-i18n="insert">Insert</span><span data-i18n="format">Format</span><span data-i18n="tools">Tools</span><span data-native-features-placeholder data-i18n="extensions">Extensions</span><button type="button" data-action="native-features" data-i18n="extensions" data-i18n-aria-label="nativeFeaturesMenu" aria-label="ChatGPT features" aria-haspopup="menu" aria-expanded="false" hidden>Extensions</button><span data-i18n="help">Help</span>
           </nav>
         </div>
         <div class="docs-header-right">
@@ -1851,7 +2330,7 @@
             <span class="share-main"><svg class="icon"><use href="#i-lock"/></svg><span data-i18n="share">Share</span></span>
             <span class="share-caret"><svg class="icon"><use href="#i-chevron-down"/></svg></span>
           </button>
-          <button class="account-ring" data-action="change-avatar" aria-label="Change profile picture" title="Change profile picture" data-i18n-aria-label="changeProfilePicture" data-i18n-title="changeProfilePicture"><span class="account-face" data-account-avatar></span></button>
+          <button class="account-ring" type="button" data-action="open-settings" aria-label="Shiki settings" title="Shiki settings" aria-haspopup="dialog" data-i18n-aria-label="accountMenu" data-i18n-title="accountMenu"><span class="account-face" data-account-avatar></span></button>
           <input id="avatarFile" class="avatar-file" type="file" accept="image/*" hidden data-avatar-input>
         </div>
       </header>
@@ -1943,16 +2422,16 @@
             <span class="new-chat-label" data-i18n="newChat">New chat</span>
           </button>
           <div class="tabs-title-row">
-            <button class="model-title-button" data-action="select-model" data-model-id="gpt-5.6-sol" aria-label="Select model" data-i18n-aria-label="selectModel">
-              <span class="control-label">GPT-5.6 Sol</span>
+            <button class="model-title-button" data-action="select-model" aria-haspopup="menu" aria-expanded="false" data-model-id="chatgpt" aria-label="Select model" data-i18n-aria-label="selectModel">
+              <span class="control-label">ChatGPT</span>
               <span class="model-tier-flag" data-model-tier-flag hidden aria-hidden="true"></span>
               <svg class="icon"><use href="#i-chevron-down"/></svg>
             </button>
-            <button class="surface-title-button" data-action="select-surface" hidden aria-label="Switch product surface" data-i18n-aria-label="switchSurface">
+            <button class="surface-title-button" data-action="select-surface" aria-haspopup="menu" aria-expanded="false" hidden aria-label="Switch product surface" data-i18n-aria-label="switchSurface">
               <span class="control-label">Chat</span>
               <svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
             </button>
-            <button class="effort-title-button" data-action="select-effort" data-effort-level="high" aria-label="Effort: High" title="Effort: High">
+            <button class="effort-title-button" data-action="select-effort" aria-haspopup="menu" aria-expanded="false" data-effort-level="high" aria-label="Effort: High" title="Effort: High">
               <span class="control-label">High</span>
               <svg class="icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
             </button>
@@ -2002,6 +2481,15 @@
     </section>
   </main>
 
+  <dialog id="desktop-feature" aria-labelledby="desktop-feature-title" aria-describedby="desktop-feature-help">
+    <h2 id="desktop-feature-title"></h2>
+    <p id="desktop-feature-help"></p>
+    <p data-i18n="desktopDraftNote">Your chat and draft stay in this browser.</p>
+    <form method="dialog">
+      <button data-i18n="desktopClose">Close</button>
+      <a rel="noreferrer noopener"></a>
+    </form>
+  </dialog>
   <script src="provider-adapters.js?v=1"></script>
   <script src="i18n.js?v=1"></script>
   <script src="skin.js?v=24"></script>

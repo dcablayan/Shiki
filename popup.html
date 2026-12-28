@@ -23,11 +23,14 @@
 
     * { box-sizing: border-box; }
 
+    /* Keep Chrome's popup autosizing bounded; long sections scroll in body. */
+    html { width: 320px; max-height: 480px; overflow: hidden; }
+
     body {
       width: 320px;
-      max-height: 580px;
+      max-height: 480px;
       margin: 0;
-      padding: 12px 14px 10px;
+      padding: 12px;
       overflow-y: auto;
       color: var(--ink);
       background: var(--bg);
@@ -54,7 +57,7 @@
       align-items: baseline;
       justify-content: space-between;
       gap: 8px;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
 
     .brand { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
@@ -66,7 +69,7 @@
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      padding: 3px 10px;
+      padding: 2px 8px;
       border-radius: 12px;
       background: var(--accent-soft);
       color: var(--accent);
@@ -78,9 +81,9 @@
     .card {
       background: var(--card);
       border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 10px 12px;
-      margin-bottom: 10px;
+      border-radius: 10px;
+      padding: 8px 10px;
+      margin-bottom: 6px;
     }
 
     /* Primary enable/disable switch — state is shown by label text, icon, and
@@ -91,12 +94,12 @@
       gap: 10px;
       width: 100%;
       min-height: 48px;
-      padding: 8px 12px;
-      border-radius: 12px;
+      padding: 8px 10px;
+      border-radius: 10px;
       border: 1px solid var(--line);
       background: var(--card);
       text-align: left;
-      margin-bottom: 10px;
+      margin-bottom: 6px;
     }
     .primary-toggle .toggle-copy { flex: 1; min-width: 0; }
     .primary-toggle .toggle-copy strong { display: block; font-size: 14px; }
@@ -136,14 +139,16 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 6px;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 4px;
     }
 
     .freshness {
+      margin-left: auto;
       font-size: 11px;
       font-weight: 700;
-      padding: 2px 8px;
+      padding: 2px 6px;
       border-radius: 10px;
       background: #e8eaed;
       color: var(--muted);
@@ -158,7 +163,7 @@
       display: flex;
       justify-content: space-between;
       gap: 10px;
-      padding: 3px 0;
+      padding: 2px 0;
       min-height: 20px;
     }
     dl.kv dt { color: var(--muted); flex: 0 0 auto; }
@@ -170,30 +175,25 @@
       overflow-wrap: anywhere;
     }
 
-    .card-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-top: 8px;
-      min-height: 30px;
-    }
     .pill {
-      min-height: 30px;
-      min-width: 64px;
-      border-radius: 15px;
-      padding: 4px 14px;
+      min-height: 32px;
+      min-width: 48px;
+      border-radius: 16px;
+      padding: 4px 10px;
       background: var(--accent-soft);
       color: var(--accent);
       font-weight: 700;
     }
     .pill:disabled { opacity: 0.55; cursor: default; }
     .pill.secondary { background: #e8eaed; color: #3c4043; }
+    .pill.rescan { min-height: 30px; min-width: 0; padding: 4px 10px; font-size: 12px; }
     .inline-status {
-      flex: 1;
-      min-width: 0;
+      display: block;
+      margin-top: 6px;
       color: var(--muted);
       font-size: 12px;
     }
+    .inline-status:empty { display: none; }
     .inline-status.is-ok { color: var(--ok); }
     .inline-status.is-error { color: var(--bad); }
 
@@ -207,8 +207,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 7px 0;
+      gap: 8px;
+      padding: 5px 0;
       min-height: 34px;
       border-top: 1px solid var(--line);
     }
@@ -223,28 +223,53 @@
       flex: 0 0 auto;
       box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
     }
-    .actions { display: flex; align-items: center; gap: 6px; }
+    .profile-name-field {
+      padding-top: 7px;
+      border-top: 1px solid var(--line);
+    }
+    .profile-name-field > label { display: block; margin-bottom: 5px; }
+    .profile-name-controls { display: flex; align-items: center; gap: 6px; }
+    .profile-name-controls input {
+      flex: 1;
+      min-width: 0;
+      width: 100%;
+      min-height: 34px;
+      padding: 6px 8px;
+      border: 1px solid #9aa0a6;
+      border-radius: 6px;
+      color: var(--ink);
+      background: var(--card);
+      font: inherit;
+    }
+    .profile-name-hint { margin: 5px 0 0; color: var(--muted); font-size: 11px; }
 
-    details.diagnostics { padding: 0; }
-    details.diagnostics > summary {
+    .actions { display: flex; align-items: center; gap: 4px; }
+    .actions .pill { padding-inline: 8px; min-width: 0; }
+
+    details.card { padding: 0; }
+    details.card > summary {
       list-style: none;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 10px 12px;
+      gap: 8px;
+      padding: 8px 10px;
       cursor: pointer;
       font-weight: 700;
       min-height: 38px;
     }
-    details.diagnostics > summary::after { content: "▸"; color: var(--muted); }
-    details.diagnostics[open] > summary::after { content: "▾"; }
-    details.diagnostics > .diag-body { padding: 0 12px 10px; }
+    details.card > summary::-webkit-details-marker { display: none; }
+    details.card > summary::after { content: "▸"; color: var(--muted); }
+    details.card[open] > summary::after { content: "▾"; }
+    details.card > .settings-body { padding: 0 10px 6px; }
+    .settings-body > .explain { margin: 0 0 6px; font-size: 12px; }
+    .settings-body > .row:first-child { border-top: 0; }
     .plan-copy { min-width: 0; }
     .plan-copy > span { display: block; }
     .detected {
       margin-top: 2px;
       color: var(--muted);
-      font-size: 11px;
+      font-size: 12px;
       overflow-wrap: anywhere;
     }
     .diag-note {
@@ -255,10 +280,24 @@
 
     footer.status {
       color: var(--muted);
-      font-size: 12px;
-      min-height: 18px;
+      font-size: 11px;
       padding: 2px 2px 0;
     }
+    footer.status:empty { display: none; }
+    footer.status.is-notice {
+      position: sticky;
+      bottom: -12px;
+      z-index: 1;
+      margin: 0 -12px -12px;
+      padding: 9px 12px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    footer.status.is-error { background: var(--bad-soft); color: var(--bad); }
+    body:has(.is-notice) { scroll-padding-bottom: 58px; }
+    button[aria-busy="true"] { cursor: progress; }
 
     @media (prefers-reduced-motion: reduce) {
       .switch-track, .switch-thumb { transition: none; }
@@ -286,6 +325,7 @@
     <div class="card-head">
       <h2 id="detectionTitle" data-i18n="popupDetection">Detection</h2>
       <span class="freshness" id="freshness">Detecting…</span>
+      <button id="sync" type="button" class="pill rescan" data-i18n="popupRescan">Rescan</button>
     </div>
     <dl class="kv">
       <div><dt data-i18n="popupProvider">Provider</dt><dd id="dProvider">—</dd></div>
@@ -293,15 +333,12 @@
       <div><dt id="dModelLabel" data-i18n="popupModel">Model</dt><dd id="dModel">—</dd></div>
       <div><dt data-i18n="popupControls">Native controls</dt><dd id="dControls">—</dd></div>
     </dl>
-    <div class="card-actions">
-      <button id="sync" type="button" class="pill" data-i18n="popupRescan">Rescan</button>
-      <span class="inline-status" id="scanStatus" role="status" aria-live="polite"></span>
-    </div>
-    <p class="explain" id="planExplain" hidden></p>
+    <span class="inline-status" id="scanStatus" role="status" aria-live="polite"></span>
   </section>
 
-  <section class="card" aria-labelledby="prefsTitle">
-    <div class="card-head"><h2 id="prefsTitle" data-i18n="popupAppearance">Appearance &amp; composer</h2></div>
+  <details class="card preferences">
+    <summary><span id="prefsTitle" data-i18n="popupAppearance">Appearance &amp; composer</span></summary>
+    <div class="settings-body">
     <div class="row">
       <span data-i18n="richFormatting">Rich formatting</span>
       <button id="formatting" type="button" class="pill" role="switch" aria-checked="true">On</button>
@@ -318,11 +355,22 @@
         <button id="resetAvatar" type="button" class="pill secondary" data-i18n="reset">Reset</button>
       </span>
     </div>
-  </section>
+    <form id="profileNameForm" class="profile-name-field">
+      <label for="profileName" data-i18n="profileDisplayName">Display name</label>
+      <div class="profile-name-controls">
+        <input id="profileName" type="text" maxlength="120" autocomplete="off" data-i18n-placeholder="profileNamePlaceholder" placeholder="You" aria-describedby="profileNameHint profileNameStatus">
+        <button id="saveProfileName" type="submit" class="pill" data-i18n="save">Save</button>
+      </div>
+      <p id="profileNameHint" class="profile-name-hint" data-i18n="profileVoiceHint">Name and picture for the voice view.</p>
+      <span id="profileNameStatus" class="inline-status" role="status" aria-live="polite"></span>
+    </form>
+    </div>
+  </details>
 
   <details class="card diagnostics">
     <summary><span data-i18n="popupDiagnostics">Provider support &amp; diagnostics</span></summary>
-    <div class="diag-body">
+    <div class="settings-body diag-body">
+      <p class="explain" id="planExplain" hidden></p>
       <div id="providerPlans"></div>
       <p class="diag-note" id="cacheNote"></p>
     </div>
