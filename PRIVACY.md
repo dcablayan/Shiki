@@ -18,6 +18,24 @@ Shiki uses this data only to provide its single purpose: turning supported AI ch
 
 For example, Shiki reads the current page to render your conversation, sends prompts or image attachments to the AI site's own composer when you ask it to, switches conversations using the site's existing controls, and stores your local preferences so the workspace behaves consistently across tabs.
 
+## Library mode and notes
+
+Shiki keeps a new document’s notes and title in the current tab’s session storage. When there is a note or title to move, the tab temporarily stores the first question’s normalized text, its request ID and position, and conversation identifiers to check which document received it. This check is valid for one minute. Shiki clears those details on a verified transfer, cancellation or expiry while the frame is active. If the frame closes, Shiki checks expiry when the tab next opens the workspace.
+
+Shiki saves the note and title in local extension storage only after matching the submission in the assigned conversation. It checks the saved copy before removing the temporary one. If it cannot verify the destination, open a blank document in the same tab and choose **Notes** and **Restore previous notes**. Closing the tab can discard unsaved notes and titles.
+
+While notes-only mode is active, Shiki uses session storage in the extension frame to remember the cover, reading position, composer drafts, quoted passages, unconfirmed messages and comments, and attached images that fit in the browser’s storage limit. Returning to the document clears that snapshot. Shiki never resends a recovered draft automatically.
+
+To keep questions folded during a reload, the extension frame uses session storage for turn identifiers, their positions, request IDs and local fingerprints of comment text. These fingerprints are for matching and do not contain a verbatim copy of the comment. The tab also records which question is awaiting a confirmed answer. When the workspace is rebuilt, the provider bridge can check recent request IDs held in memory to retire already confirmed drafts. Shiki does not send a new message during recovery.
+
+Shiki stores sidebar names for standard view and Library mode separately in local extension storage. Library mode uses numbered labels until you give a document a name there. Each Library name belongs to a provider and conversation path. Older Library names that lack a provider stay in local storage and are ignored.
+
+Shiki saves reading preferences in local extension storage. Each saved note belongs to a provider and a conversation URL within the browser profile. Clearing a conversation at the provider does not remove the local note. To clear a note, erase its text before leaving the document. Anyone using this browser profile may be able to read it.
+
+Selecting text or adding it to notes does not send a message. When you submit a question with a quoted selection, Shiki includes that excerpt in the message sent through the provider's composer. This applies to selected note text as well.
+
+Private tab titles change the page title in this browser. They do not rename the conversation on the provider's account. The page can read its displayed title, and the browser may record it in history. Use a neutral name. The reading window and notes-only view limit what is visible on screen. They do not change the site address, browser history or provider retention.
+
 ## Storage
 
 Shiki stores settings and local-only organization data in your browser's local extension storage on your device. If you set a custom profile picture, that image is also stored locally in browser extension storage.

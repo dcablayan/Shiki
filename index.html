@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-i18n-root>
+<html lang="en" data-i18n-root class="view-loading">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -2152,9 +2152,19 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="library.css">
 </head>
 <body>
   <svg aria-hidden="true" width="0" height="0" style="position:absolute">
+    <symbol id="i-book" viewBox="0 0 24 24">
+      <path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1Zm0 0v14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-notes" viewBox="0 0 24 24">
+      <path d="M5 3h14a2 2 0 0 1 2 2v10l-6 6H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm10 18v-6h6M7 8h10M7 12h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-fold" viewBox="0 0 24 24">
+      <path d="m3 3 18 18m-11-16q7-1 12 7a22 22 0 0 1-3 4M6 6q-2 2-4 6 5 8 14 6m-7-9a4 4 0 0 0 6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
     <symbol id="i-chevron-down" viewBox="0 0 24 24">
       <path d="M7 9.5 12 14l5-4.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
     </symbol>
@@ -2319,13 +2329,19 @@
             </span>
           </div>
           <nav class="menu-row" aria-label="Document menu" data-i18n-aria-label="documentMenu">
-            <span data-i18n="file">File</span><span data-i18n="edit">Edit</span><span data-i18n="view">View</span><span data-menu-insert data-i18n="insert">Insert</span><span data-i18n="format">Format</span><span data-i18n="tools">Tools</span><span data-native-features-placeholder data-i18n="extensions">Extensions</span><button type="button" data-action="native-features" data-i18n="extensions" data-i18n-aria-label="nativeFeaturesMenu" aria-label="ChatGPT features" aria-haspopup="menu" aria-expanded="false" hidden>Extensions</button><span data-i18n="help">Help</span>
+            <span data-i18n="file">File</span><span data-i18n="edit">Edit</span><button class="view-trigger" id="libraryView" type="button" aria-haspopup="dialog" aria-controls="viewOptions" aria-expanded="false" data-i18n="view">View</button><span data-menu-insert data-i18n="insert">Insert</span><span data-i18n="format">Format</span><button id="libraryTools" type="button" aria-expanded="false" data-i18n="tools">Tools</button><span data-native-features-placeholder data-i18n="extensions">Extensions</span><button type="button" data-action="native-features" data-i18n="extensions" data-i18n-aria-label="nativeFeaturesMenu" aria-label="ChatGPT features" aria-haspopup="menu" aria-expanded="false" hidden>Extensions</button><span data-i18n="help">Help</span>
           </nav>
         </div>
         <div class="docs-header-right">
-          <svg class="icon" aria-hidden="true"><use href="#i-history"/></svg>
-          <svg class="icon" aria-hidden="true"><use href="#i-comments"/></svg>
-          <svg class="icon" aria-hidden="true"><use href="#i-video"/></svg>
+          <button class="reading-action" id="libraryButton" type="button" aria-pressed="false" data-i18n-aria-label="libraryMode" data-i18n-title="libraryMode">
+            <svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span data-i18n="library">Library</span>
+          </button>
+          <button class="reading-action" id="notesButton" type="button" aria-controls="notesPanel" aria-expanded="false" data-i18n-aria-label="notes" data-i18n-title="notes">
+            <svg class="icon" aria-hidden="true"><use href="#i-notes"/></svg><span data-i18n="notes">Notes</span>
+          </button>
+          <button class="reading-action" id="coverButton" type="button" aria-pressed="false" data-i18n-aria-label="notesOnly">
+            <svg class="icon" aria-hidden="true"><use href="#i-fold"/></svg><span hidden data-i18n="returnToDocument">Return to document</span>
+          </button>
           <button class="share-button" data-action="toggle-docs-style" type="button" aria-label="Share document" title="Hide Docs style" data-i18n-title="hideDocsStyle">
             <span class="share-main"><svg class="icon"><use href="#i-lock"/></svg><span data-i18n="share">Share</span></span>
             <span class="share-caret"><svg class="icon"><use href="#i-chevron-down"/></svg></span>
@@ -2367,7 +2383,7 @@
           <span class="separator"></span>
           <div class="tool-group" style="gap:clamp(5px,0.6vw,11px)">
             <button class="tool-button" aria-label="Insert link"><svg class="icon"><use href="#i-link"/></svg></button>
-            <button class="tool-button" aria-label="Add comment"><svg class="icon"><use href="#i-comment-plus"/></svg></button>
+            <button class="tool-button" id="toolbarComment" aria-label="Add comment" data-i18n-aria-label="addComment"><svg class="icon"><use href="#i-comment-plus"/></svg></button>
             <button class="tool-button" aria-label="Insert image"><svg class="icon"><use href="#i-image"/></svg></button>
           </div>
           <span class="separator"></span>
@@ -2406,6 +2422,13 @@
         </div>
       </section>
 
+      <section id="styleBar" data-i18n-aria-label="view">
+        <span id="sheetCell">A1</span><span id="sheetFormula">ƒx</span><span id="formulaText"></span><span id="styleName"></span>
+        <button type="button" id="smaller" data-i18n-aria-label="smaller" title="−">−</button>
+        <button type="button" id="resetScale">100%</button>
+        <button type="button" id="larger" data-i18n-aria-label="larger" title="+">+</button>
+      </section>
+      <div class="writing-area">
       <section class="editor-body">
         <div class="vertical-ruler" aria-hidden="true">
           <span class="v-number" style="top:0">1</span>
@@ -2453,13 +2476,17 @@
         <div class="document-gap" aria-hidden="true"></div>
 
         <article class="document-page" data-conversation-id="current" aria-label="Conversation document" data-i18n-aria-label="conversationDocument">
+          <div class="sheet-columns" aria-hidden="true"><span></span><span>A</span><span>B</span><span>C</span><span>D</span></div>
           <div class="doc-content">
             <section class="document-transcript" data-document-content></section>
             <div class="doc-thinking" data-thinking hidden role="status" aria-live="polite">
               <span class="doc-thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span>
               <span class="doc-thinking-label" data-i18n="thinking">Thinking…</span>
             </div>
+            <button type="button" id="revealReply" class="turn-control" data-i18n="showAnswer" hidden>Show answer</button>
+            <button type="button" id="askMargin" hidden><svg class="icon" aria-hidden="true"><use href="#i-comment-plus"/></svg><span data-i18n="addComment">Add comment</span></button>
             <div class="composer">
+              <button type="button" id="swapComposer" hidden></button>
               <div class="composer-attachments" data-attachments hidden></div>
               <div class="composer-row">
                 <button class="composer-attach" data-action="attach-image" aria-label="Add photo" title="Add photo" data-i18n-aria-label="addPhoto" data-i18n-title="addPhoto">
@@ -2478,9 +2505,87 @@
         <div class="fake-scrollbar" aria-hidden="true"><div class="scroll-thumb"></div></div>
         <button class="side-collapse" aria-label="Collapse side panel" data-i18n-aria-label="collapseSidePanel"><svg class="icon"><use href="#i-arrow-left"/></svg></button>
       </section>
+      <aside id="notesPanel" aria-labelledby="notesHeading" hidden>
+        <div class="notes-heading">
+          <strong id="notesHeading" data-i18n="notes">Notes</strong>
+          <span id="saveState" role="status"></span>
+          <button id="closeNotes" type="button" data-i18n-aria-label="desktopClose">×</button>
+        </div>
+        <button id="recoverNotes" type="button" hidden data-i18n="recoverNotes">Restore previous notes</button>
+        <textarea id="localNotes" disabled spellcheck="true" data-i18n-aria-label="personalNotes" data-i18n-placeholder="notesHint"></textarea>
+      </aside>
+      </div>
     </section>
   </main>
 
+  <dialog class="view-options" id="viewOptions" aria-labelledby="optionsTitle">
+    <div class="options-heading">
+      <strong id="optionsTitle" data-i18n="workspaceStyle">Workspace style</strong>
+      <button type="button" id="closeView" data-i18n-aria-label="desktopClose">×</button>
+    </div>
+    <div class="styles-grid" role="group" aria-labelledby="optionsTitle">
+      <button type="button" data-style="documents"><i aria-hidden="true"></i><span data-i18n="documents">Documents</span></button>
+      <button type="button" data-style="notebook"><i aria-hidden="true"></i><span data-i18n="notebook">Notebook</span></button>
+      <button type="button" data-style="reader"><i aria-hidden="true"></i><span data-i18n="reader">Reader</span></button>
+      <button type="button" data-style="spreadsheet"><i aria-hidden="true"></i><span data-i18n="spreadsheet">Spreadsheet</span></button>
+      <button type="button" data-style="editor"><i aria-hidden="true"></i><span data-i18n="editor">Editor</span></button>
+      <button type="button" data-style="markdown"><i aria-hidden="true"></i><span>Markdown</span></button>
+    </div>
+    <div class="view-group">
+      <label><span data-i18n="libraryMode">Library mode</span><input type="checkbox" role="switch" data-pref="shikiLibrary"></label>
+      <label><span data-i18n="replyDisplay">Responses</span>
+        <select data-pref="shikiReplies">
+          <option value="live" data-i18n="liveText">Live</option>
+          <option value="instant" data-i18n="instant">Instant</option>
+          <option value="paragraph" data-i18n="paragraph">Paragraph</option>
+          <option value="manual" data-i18n="manual">Manual</option>
+        </select>
+      </label>
+      <p id="instantHint" hidden data-i18n="instantHint">If completion is unclear, choose Show answer.</p>
+      <label><span data-i18n="foldQuestions">Fold questions</span><input data-pref="shikiFold" type="checkbox" role="switch"></label>
+      <label><span data-i18n="marginOnly">Use comments for questions</span><input data-pref="shikiMargin" type="checkbox" role="switch"></label>
+      <label><span data-i18n="privateTitle">Private tab title</span><input type="checkbox" role="switch" data-pref="shikiPrivateTitle"></label>
+      <input id="titleInput" type="text" maxlength="90" data-i18n-placeholder="untitled" data-i18n-aria-label="documentTitle" autocomplete="off" hidden>
+    </div>
+    <div class="view-group">
+      <label><span data-i18n="readingBand">Reading window</span><input data-pref="shikiBand" type="checkbox" role="switch"></label>
+      <div id="bandSettings" hidden>
+        <label><span data-i18n="windowSize">Height</span><input type="range" data-pref="shikiHeight" min="64" max="420" step="4"></label>
+        <label><span data-i18n="blur">Blur</span><input type="range" data-pref="shikiBlur" min="2" max="14"></label>
+        <label><span data-i18n="reveal">Reveal</span>
+          <select data-pref="shikiFollow">
+            <option value="pointer" data-i18n="followPointer">Follow pointer</option>
+            <option value="click" data-i18n="onClick">On click</option>
+            <option value="center" data-i18n="center">Center</option>
+          </select>
+        </label>
+      </div>
+      <label><span data-i18n="notesShortcut">Notes-only shortcut</span>
+        <select data-pref="shikiShortcut" id="shortcut"></select>
+      </label>
+    </div>
+  </dialog>
+
+  <div id="readingMask" aria-hidden="true" hidden><div></div><div></div></div>
+  <div id="selectionTools" hidden>
+    <button type="button" id="askSelection" data-i18n="askSelection">Ask</button>
+    <button type="button" id="keepSelection" data-i18n="saveSelection">Add to notes</button>
+  </div>
+  <dialog id="question" aria-labelledby="questionTitle">
+    <form id="questionForm">
+      <div class="options-heading">
+        <strong id="questionTitle" data-i18n="addComment">Add comment</strong>
+        <button type="button" id="cancelQuestion" data-i18n-aria-label="desktopClose">×</button>
+      </div>
+      <blockquote id="excerpt" hidden></blockquote>
+      <textarea id="questionText" rows="3" required data-i18n-placeholder="askHint" data-i18n-aria-label="question"></textarea>
+      <button id="otherDraft" type="button" hidden></button>
+      <div class="question-actions">
+        <span id="questionDestination"></span>
+        <button type="submit" id="askSubmit" data-i18n="askSelection">Ask</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="desktop-feature" aria-labelledby="desktop-feature-title" aria-describedby="desktop-feature-help">
     <h2 id="desktop-feature-title"></h2>
     <p id="desktop-feature-help"></p>
@@ -2492,6 +2597,7 @@
   </dialog>
   <script src="provider-adapters.js?v=1"></script>
   <script src="i18n.js?v=1"></script>
-  <script src="skin.js?v=24"></script>
+  <script src="library.js"></script>
+  <script src="skin.js?v=25"></script>
 </body>
 </html>

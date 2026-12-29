@@ -496,5 +496,179 @@
   },
   "openSettingsFailed": {
     "message": "Abre Shiki desde el icono de la extensión en la barra de herramientas del navegador."
+  },
+  "libraryMode": {
+    "message": "Modo biblioteca"
+  },
+  "library": {
+    "message": "Biblioteca"
+  },
+  "notes": {
+    "message": "Notas"
+  },
+  "notesOnly": {
+    "message": "Solo notas"
+  },
+  "smaller": {
+    "message": "Reducir texto"
+  },
+  "larger": {
+    "message": "Ampliar texto"
+  },
+  "addComment": {
+    "message": "Añadir comentario"
+  },
+  "personalNotes": {
+    "message": "Notas personales"
+  },
+  "notesHint": {
+    "message": "Escribe tus notas aquí…"
+  },
+  "workspaceStyle": {
+    "message": "Estilo de vista"
+  },
+  "documents": {
+    "message": "Documentos"
+  },
+  "notebook": {
+    "message": "Cuaderno"
+  },
+  "reader": {
+    "message": "Lectura"
+  },
+  "spreadsheet": {
+    "message": "Hoja de cálculo"
+  },
+  "editor": {
+    "message": "Editor"
+  },
+  "replyDisplay": {
+    "message": "Respuestas"
+  },
+  "liveText": {
+    "message": "En directo"
+  },
+  "instant": {
+    "message": "Al terminar"
+  },
+  "paragraph": {
+    "message": "Por párrafo"
+  },
+  "manual": {
+    "message": "Manual"
+  },
+  "foldQuestions": {
+    "message": "Contraer preguntas"
+  },
+  "marginOnly": {
+    "message": "Preguntar con comentarios"
+  },
+  "privateTitle": {
+    "message": "Título de pestaña privado"
+  },
+  "untitled": {
+    "message": "Documento sin título"
+  },
+  "documentTitle": {
+    "message": "Título del documento"
+  },
+  "readingBand": {
+    "message": "Ventana de lectura"
+  },
+  "windowSize": {
+    "message": "Altura"
+  },
+  "blur": {
+    "message": "Desenfoque"
+  },
+  "reveal": {
+    "message": "Mostrar"
+  },
+  "followPointer": {
+    "message": "Seguir el cursor"
+  },
+  "onClick": {
+    "message": "Al hacer clic"
+  },
+  "center": {
+    "message": "Centro"
+  },
+  "notesShortcut": {
+    "message": "Atajo para ver solo notas"
+  },
+  "askSelection": {
+    "message": "Preguntar"
+  },
+  "saveSelection": {
+    "message": "Añadir a notas"
+  },
+  "askHint": {
+    "message": "Escribe una pregunta…"
+  },
+  "question": {
+    "message": "Pregunta"
+  },
+  "documentNumber": {
+    "message": "Documento $1"
+  },
+  "noDocuments": {
+    "message": "Sin documentos"
+  },
+  "reloadDocument": {
+    "message": "Recargar documento"
+  },
+  "savedLocally": {
+    "message": "Guardado localmente"
+  },
+  "notSaved": {
+    "message": "Sin guardar"
+  },
+  "newDocument": {
+    "message": "Nuevo documento"
+  },
+  "searchDocuments": {
+    "message": "Buscar documentos"
+  },
+  "switchFailed": {
+    "message": "No se pudo abrir el documento."
+  },
+  "localOnly": {
+    "message": "En este dispositivo"
+  },
+  "hideQuestion": {
+    "message": "Ocultar pregunta"
+  },
+  "showQuestion": {
+    "message": "Ver pregunta"
+  },
+  "hideAnswer": {
+    "message": "Ocultar respuesta"
+  },
+  "showAnswer": {
+    "message": "Ver respuesta"
+  },
+  "sendTo": {
+    "message": "Enviar a $1"
+  },
+  "sendQuestion": {
+    "message": "Enviar pregunta"
+  },
+  "sendExcerpt": {
+    "message": "Enviar con la cita"
+  },
+  "recoverNotes": {
+    "message": "Restaurar notas anteriores"
+  },
+  "instantHint": {
+    "message": "Si no se detecta el final, elige Ver respuesta para leerla."
+  },
+  "checkDocument": {
+    "message": "No se pudo confirmar el envío. Revisa el documento antes de volver a intentarlo."
+  },
+  "switchDraft": {
+    "message": "Cambiar de borrador ($1)"
+  },
+  "inThisTab": {
+    "message": "En esta pestaña"
   }
 }

@@ -355,7 +355,7 @@ test("a send retry retires only its own notice and a stale result cannot clear t
     document: { querySelector: selector => selector === ".skin-toast" || toast.dataset.notice === "send" ? toast : null },
     window: { setTimeout: () => 1, clearTimeout() {} }, t: key => key,
     crypto: { randomUUID: () => String(++id) },
-    toastTimer: 0, pendingSend: null, restoredSend: null, currentProvider: "ChatGPT", pendingModelSelection: "",
+    otherComposers: [], refreshComposers() {}, toastTimer: 0, pendingSend: null, restoredSend: null, currentProvider: "ChatGPT", pendingModelSelection: "",
     chatSettingPending: null, promptLine: { textContent: "Draft", setAttribute() {} }, pendingAttachments: [],
     optimisticThinkingUntil: 0, sawGeneratingSignal: false, lastSyncedConversationId: "one",
     thinkingEl: null, documentContent: null, renderedMessages: [],
@@ -397,6 +397,17 @@ test("a send retry retires only its own notice and a stale result cannot clear t
     assert.deepEqual(acks, ["submit-prompt", "send-reconciled"]);
     assert.equal(ctx.restoredSend, null);
   }
+
+  ctx.promptLine.textContent = "First draft";
+  ctx.submitPrompt();
+  const awaiting = ctx.pendingSend.requestId;
+  ctx.promptLine.textContent = "New draft";
+  ctx.finishSend({ requestId: awaiting, ok: false, reason: "send-failed" });
+  assert.equal(ctx.otherComposers[0].text, "First draft");
+  ctx.finishSend({ requestId: awaiting, ok: true, reconciled: true });
+  assert.equal(ctx.otherComposers.length, 0, "retire only the matching queued draft");
+  assert.equal(ctx.promptLine.textContent, "New draft");
+  assert.equal(visible, false);
 
   let removed = false;
   ctx.documentContent = { lastElementChild: { remove() { removed = true; } } };

@@ -496,5 +496,179 @@
   },
   "openSettingsFailed": {
     "message": "请通过浏览器工具栏中的扩展程序图标打开 Shiki。"
+  },
+  "libraryMode": {
+    "message": "图书馆模式"
+  },
+  "library": {
+    "message": "图书馆"
+  },
+  "notes": {
+    "message": "笔记"
+  },
+  "notesOnly": {
+    "message": "仅显示笔记"
+  },
+  "smaller": {
+    "message": "缩小文字"
+  },
+  "larger": {
+    "message": "放大文字"
+  },
+  "addComment": {
+    "message": "添加评论"
+  },
+  "personalNotes": {
+    "message": "个人笔记"
+  },
+  "notesHint": {
+    "message": "在此记笔记…"
+  },
+  "workspaceStyle": {
+    "message": "工作区样式"
+  },
+  "documents": {
+    "message": "文档"
+  },
+  "notebook": {
+    "message": "笔记本"
+  },
+  "reader": {
+    "message": "阅读器"
+  },
+  "spreadsheet": {
+    "message": "电子表格"
+  },
+  "editor": {
+    "message": "编辑器"
+  },
+  "replyDisplay": {
+    "message": "回复显示"
+  },
+  "liveText": {
+    "message": "实时"
+  },
+  "instant": {
+    "message": "完成后显示"
+  },
+  "paragraph": {
+    "message": "逐段显示"
+  },
+  "manual": {
+    "message": "手动"
+  },
+  "foldQuestions": {
+    "message": "折叠问题"
+  },
+  "marginOnly": {
+    "message": "用评论提问"
+  },
+  "privateTitle": {
+    "message": "自定义标签页标题"
+  },
+  "untitled": {
+    "message": "无标题文档"
+  },
+  "documentTitle": {
+    "message": "文档标题"
+  },
+  "readingBand": {
+    "message": "阅读窗口"
+  },
+  "windowSize": {
+    "message": "高度"
+  },
+  "blur": {
+    "message": "模糊度"
+  },
+  "reveal": {
+    "message": "显示方式"
+  },
+  "followPointer": {
+    "message": "跟随指针"
+  },
+  "onClick": {
+    "message": "单击时"
+  },
+  "center": {
+    "message": "居中"
+  },
+  "notesShortcut": {
+    "message": "仅显示笔记快捷键"
+  },
+  "askSelection": {
+    "message": "提问"
+  },
+  "saveSelection": {
+    "message": "添加到笔记"
+  },
+  "askHint": {
+    "message": "输入问题…"
+  },
+  "question": {
+    "message": "问题"
+  },
+  "documentNumber": {
+    "message": "文档 $1"
+  },
+  "noDocuments": {
+    "message": "无文档"
+  },
+  "reloadDocument": {
+    "message": "重新加载文档"
+  },
+  "savedLocally": {
+    "message": "已保存到本地"
+  },
+  "notSaved": {
+    "message": "未保存"
+  },
+  "newDocument": {
+    "message": "新建文档"
+  },
+  "searchDocuments": {
+    "message": "搜索文档"
+  },
+  "switchFailed": {
+    "message": "无法打开文档。"
+  },
+  "localOnly": {
+    "message": "仅此设备"
+  },
+  "hideQuestion": {
+    "message": "隐藏问题"
+  },
+  "showQuestion": {
+    "message": "显示问题"
+  },
+  "hideAnswer": {
+    "message": "隐藏回答"
+  },
+  "showAnswer": {
+    "message": "显示回答"
+  },
+  "sendTo": {
+    "message": "发送至 $1"
+  },
+  "sendQuestion": {
+    "message": "发送问题"
+  },
+  "sendExcerpt": {
+    "message": "连同引文发送"
+  },
+  "recoverNotes": {
+    "message": "恢复之前的笔记"
+  },
+  "instantHint": {
+    "message": "若无法确定是否已完成，请选择“显示回答”进行阅读。"
+  },
+  "checkDocument": {
+    "message": "无法确认是否已发送。请先检查文档，再重试。"
+  },
+  "switchDraft": {
+    "message": "切换草稿 ($1)"
+  },
+  "inThisTab": {
+    "message": "仅限此标签页"
   }
 }

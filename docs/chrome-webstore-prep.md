@@ -4,7 +4,7 @@ Candidate metadata updated: December 28, 2026. Policy references below were last
 reviewed July 9, 2026 and were not rechecked for this UI update.
 
 The last recorded Chrome Web Store version is v1.3.0. The current live listing
-version is unverified. The v3.0.0 package is an unpublished upload candidate.
+version is unverified. The v4.0.3 package is a Chrome Web Store upload candidate.
 Safari is coming soon.
 
 ## Official requirements checked
@@ -52,14 +52,14 @@ Applied compliance changes:
 | Network | No Shiki backend, telemetry, ads, or analytics. May render HTTPS images already present on the AI page. | Privacy policy and dashboard disclosures must not say "no network" absolutely. | Covered in `PRIVACY.md`. |
 | Listing assets | Existing 16/32/48/128 icons, screenshots, and promo tiles are in `store-assets/`. | Store listing needs at least one screenshot and a 128x128 icon; dashboard may request promo assets. | Ready. |
 | Review testing | Functionality requires opening a supported AI provider page. No Shiki account required. | Test instructions are optional but useful if reviewer needs a paid or restricted account. | Drafted in `docs/chrome-webstore-listing.md`. |
-| Packaging | The local build minifies and validates the staged Store files, fixes timestamps, and sorts ZIP entries. | Keeps readable source and makes identical builds reproducible. | The v3.0.0 ZIP passed the archive integrity check. See Current release for its size and checksum. |
+| Packaging | The local build minifies and validates the staged Store files, fixes timestamps, and sorts ZIP entries. | Keeps readable source and makes identical builds reproducible. | The v4.0.3 ZIP passed the archive integrity check. See Current release for its size and checksum. |
 
 ## Data inventory for dashboard
 
 Recommended conservative disclosures:
 
 - Website content: conversation text, rendered message content, conversation titles, model labels, image resources from supported AI pages.
-- User-generated content: prompts typed into Shiki, images attached through Shiki, local aliases/pins/profile image.
+- User-generated content includes prompts, selected passages, images, notes, document titles, aliases, pins and profile images. The tab holds unassigned notes and titles for recovery. It can keep the first question, request ID, turn position and conversation identifiers for a one-minute match after navigation. The tab uses turn identifiers, positions and local fingerprints to restore folded comments and can track an unfinished response. Notes-only mode temporarily stores drafts, unconfirmed submissions, quotes and attachments in the tab. Shiki stores assigned notes and titles and separate sidebar names for each mode in local extension storage.
 - Personal communications: use this if the dashboard treats AI chats as personal communications or if launch messaging says users may draft personal content.
 - Web browsing activity: Shiki is limited to supported host pages and does not collect browsing history. If the dashboard asks whether host-page URLs/domains are handled, disclose the supported-site URLs/domains and explain they are used only to provide the extension's page-specific UI.
 
@@ -87,12 +87,22 @@ Remaining visual review item: `icons/` should still be reviewed against the bran
 ## Current release
 
 - Last recorded public Chrome Web Store version: `1.3.0` (current listing unverified).
-- Public distribution: Chrome Web Store and previous GitHub releases; Safari coming soon.
-- Next candidate: `3.0.0` (local candidate pending publication).
-- Candidate upload package: `dist/shiki-chrome-webstore-v3.0.0.zip`.
-- The ZIP contains 127,483 bytes (124.5 KiB).
-- SHA-256 is `c9af524476b08081f8449a89f97492a45fa52100f7aa32aa8f34651b043af4c8`.
-- The build reduced the runtime payload from 714,282 to 389,503 bytes (45.5%) before ZIP compression.
+- [GitHub release and packaged ZIP](https://github.com/dcablayan/Shiki/releases/tag/v4.0.3)
+- Next candidate: `4.0.3` (pending Chrome Web Store submission).
+- Candidate upload package: `dist/shiki-chrome-webstore-v4.0.3.zip`.
+- The ZIP contains 154,940 bytes (151.3 KiB).
+- SHA-256 is `1c2c826d566e2997e7069b0bbfa7c2c953af2eb701de97687b41ee7896d0a3bf`.
+- The build reduced the runtime payload from 847,705 to 476,044 bytes (43.8%) before ZIP compression.
+- Check the book button and popup switch. Change styles in View, add a
+  passage to Notes and test the notes-only shortcut with a draft open.
+  Submit only test data. Confirm each document retains its own notes and
+  title when switching, and that signing in shows the native provider page.
+- Run `npm run test:browser` to rebuild the candidate and exercise Back,
+  one-character questions, full navigation, delayed confirmation, draft
+  recovery, sidebar names and interrupted responses at both window sizes.
+  Include a frame rebuild while a send is confirmed and while history is
+  arriving in batches. Check that names on two sites sharing a path stay
+  separate and that each draft keeps its selected quote.
 - The [December 28 model audit](model-audit-2026-12-28.md) covers the updated
   catalog, public picker observations and limits of the local browser tests.
 - The candidate includes adaptive model discovery, verified switching,
@@ -111,7 +121,7 @@ Remaining visual review item: `icons/` should still be reviewed against the bran
   with a signed-in test account before publishing. Local fixture timings
   exclude the provider's network and model generation time.
 - Packaging and ZIP integrity checks passed. The embedded manifest version
-  is `3.0.0`. Earlier feature evidence
+  is `4.0.3`. Earlier feature evidence
   and its limits are recorded in `docs/native-features-verification-2026-10-16.md`
   and `docs/cross-provider-verification-2026-10-16.md`. Historical report versions
   and archive hashes identify the earlier builds that were tested.

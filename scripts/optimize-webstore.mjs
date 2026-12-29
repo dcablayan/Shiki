@@ -7,7 +7,7 @@ import { transform } from "esbuild";
 const [root, stage] = process.argv.slice(2);
 if (!root || !stage) throw new Error("Usage: node optimize-webstore.mjs <root> <stage>");
 
-const jsFiles = ["background.js", "provider-adapters.js", "i18n.js", "chatgpt-controls.js", "meet-skin.js", "content.js", "skin.js", "popup.js"];
+const jsFiles = ["background.js", "provider-adapters.js", "i18n.js", "chatgpt-controls.js", "meet-skin.js", "content.js", "skin.js", "popup.js", "library.js", "shield.js"];
 const htmlFiles = ["index.html", "popup.html"];
 let sourceBytes = 0;
 let optimizedBytes = 0;
@@ -28,6 +28,12 @@ for (const file of jsFiles) {
     target: "chrome110"
   });
   await recordWrite(join(stage, file), source, result.code.trimEnd() + "\n");
+}
+
+for (const file of ["shield.css", "library.css"]) {
+  const source = await readFile(join(root, file), "utf8");
+  const result = await transform(source, { loader: "css", minify: true, target: "chrome110" });
+  await recordWrite(join(stage, file), source, result.code);
 }
 
 async function minifyInlineStyles(html) {

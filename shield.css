@@ -1,0 +1,44 @@
+/* The stylesheet is installed before host paint and survives replacement of
+   the provider's app root. Keep the page laid out for native control detection. */
+html.shiki-preparing::before,
+html.shiki-docs-skin-active::before {
+  content: "" !important;
+  display: block !important;
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 2147483646 !important;
+  background: #f8fafd !important;
+  pointer-events: auto !important;
+}
+html:is(.shiki-preparing, .shiki-docs-skin-active) > body {
+  isolation: isolate !important;
+  z-index: 0 !important;
+}
+html.shiki-preparing::after,
+html.shiki-docs-skin-active:not(:has(> #shiki-docs-skin-frame))::after {
+  content: "" !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 32px !important;
+  height: 40px !important;
+  margin: auto !important;
+  border-radius: 3px !important;
+  box-shadow: 0 0 0 1px #c9d3df, 0 3px 6px #25365312 !important;
+  background: linear-gradient(#ccd7e2 0 0) 50% 32% / 19px 2px no-repeat,
+              linear-gradient(#ccd7e2 0 0) 50% 50% / 19px 2px no-repeat,
+              linear-gradient(#ccd7e2 0 0) 32% 68% / 11px 2px no-repeat, white !important;
+  z-index: 2147483647 !important;
+}
+html.shiki-docs-skin-active > #shiki-docs-skin-frame {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  border: none !important;
+  margin: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  opacity: 1 !important;
+  background: #f8fafd !important;
+  z-index: 2147483647 !important;
+}

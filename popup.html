@@ -213,6 +213,7 @@
       border-top: 1px solid var(--line);
     }
     .row:first-of-type { border-top: 0; }
+    .card.row { padding: 10px; }
     .row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 
     .avatar-preview {
@@ -321,6 +322,10 @@
     <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
   </button>
 
+  <div class="card row">
+    <strong id="libraryLabel" data-i18n="libraryMode">Library mode</strong>
+    <button id="libraryToggle" class="pill" type="button" role="switch" aria-labelledby="libraryLabel" aria-checked="false" disabled></button>
+  </div>
   <section class="card" aria-labelledby="detectionTitle">
     <div class="card-head">
       <h2 id="detectionTitle" data-i18n="popupDetection">Detection</h2>

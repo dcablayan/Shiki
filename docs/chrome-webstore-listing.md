@@ -2,6 +2,23 @@
 
 This is reviewer-facing copy and dashboard content. It has not been applied to the frontend or manifest.
 
+## Library mode
+
+The book button and popup switch turn on Library mode. Use View to choose
+a document, notebook, reader, spreadsheet, editor or Markdown appearance.
+Fold questions into the margin, reveal responses at your own pace, and
+keep editable notes alongside a document. A shortcut switches to notes
+only. You can also choose a local tab title or blur text outside a reading
+window. Select a passage to save it in notes or include it in a question.
+Only submit excerpts you want to share with the current provider.
+
+Library mode uses numbered sidebar labels until you rename a document
+on that site. If you choose another passage while drafting a question,
+Switch draft returns you to the first question and its original quote.
+In Instant mode, choose Show answer if the provider does not signal
+that a response is complete. If a new document could not be matched, open
+Notes in a blank document in the same tab and choose Restore previous notes.
+
 ## Store metadata
 
 Recommended title:
@@ -31,11 +48,11 @@ Lapetus Software
 
 Candidate version:
 
-3.0.0 (local upload candidate pending publication)
+4.0.3 (pending Chrome Web Store submission)
 
 Candidate archive:
 
-`dist/shiki-chrome-webstore-v3.0.0.zip`
+`dist/shiki-chrome-webstore-v4.0.3.zip`
 
 Homepage/support URL:
 
@@ -79,11 +96,11 @@ No. Shiki does not execute remotely hosted code. All executable JavaScript is in
 
 Data handling summary:
 
-Shiki handles website content and user-provided content from supported AI chat pages so it can render conversations, submit user-requested prompts, attach user-selected images, switch conversations, and persist local display preferences. Shiki does not send data to developer-controlled servers and does not sell, transfer, or use data for advertising.
+Shiki handles website content and user-provided content from supported AI chat pages so it can render conversations, submit user-requested prompts, attach user-selected images, switch conversations, and persist display preferences, notes and custom titles. The tab keeps unassigned notes and titles for recovery. To match them after navigation, Shiki temporarily keeps the first question, its request ID and position, and conversation identifiers in the extension frame’s session storage. The match expires after one minute. The tab also keeps comment fingerprints, turn positions and identifiers to restore folded comments and unfinished response display. Recent confirmation IDs stay in memory during workspace rebuilds. Saved notes, titles and separate standard and Library names remain in local extension storage. In notes-only mode, the tab also keeps draft text, unconfirmed submissions, quotes, attachments and reading position for recovery on reload. If a user submits a question about selected text, the quoted passage is included in the provider message. A custom title is visible to the page and browser. Shiki does not send data to developer-controlled servers and does not sell, transfer, or use data for advertising.
 
 Permission justification:
 
-`storage`: Used to save the enabled state, formatting preferences, image-button preference, local chat pins/aliases/hidden-chat settings, optional custom profile picture, plan fallbacks, and locally detected provider capabilities in Chrome local extension storage.
+`storage`: Used to save the enabled state, local notes, document titles, Library mode and reading preferences, formatting preferences, image-button preference, local chat pins/aliases/hidden-chat settings, optional custom profile picture, plan fallbacks, and locally detected provider capabilities in Chrome local extension storage.
 
 Host permissions:
 

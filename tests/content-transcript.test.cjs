@@ -79,6 +79,34 @@ test('ChatGPT legacy and current transcript units retain DOM order and exact aut
   assert.deepEqual(messages[1].blocks, [{type:'p',runs:[{text:'Voice answer'}]}]);
 });
 
+test('one-character submissions remain matchable with or without a native id', () => {
+  const ctx = harness(unit('user', 0, 'π'), el('div', {'data-message-author-role':'user', 'data-message-id':'u2'}, 'π'));
+  const turns = ctx.extractMessages();
+  assert.deepEqual(Array.from(turns, row => row.text), ['π', 'π']);
+  assert.ok(turns.every(row => row.author === 'user' && row.turnId));
+  assert.notEqual(turns[0].turnId, turns[1].turnId);
+});
+
+test('single-character answers survive extraction while empty placeholders are skipped', () => {
+  const ctx = harness(unit('user', 0, '2 + 5?'), unit('assistant', 1, '7'), unit('assistant', 2, ' '));
+  assert.deepEqual(Array.from(ctx.extractMessages(), row => row.text), ['2 + 5?', '7']);
+});
+
+test('identical prompts retain distinct identities on rescans and native message remounts', () => {
+  const native = () => el('div', {'data-message-author-role':'user', 'data-message-id':'abc'}, 'Again');
+  const first = unit('user', 0, 'Again'), second = unit('user', 1, 'Again');
+  const ctx = harness(first, second, native());
+  const ids = () => Array.from(ctx.extractMessages(), message => message.turnId);
+  const initial = ids();
+  assert.equal(new Set(initial).size, 3);
+  assert.ok(initial.every(Boolean));
+  assert.deepEqual(ids(), initial);
+  const replacement = native();
+  replacement.parentElement = ctx.document;
+  ctx.document.childNodes[2] = replacement;
+  assert.deepEqual(ids(), initial);
+});
+
 test('new assistant units preserve real headings while omitting only the native screen-reader author heading', () => {
   const realHeading = el('h4', {}, 'Camera choices');
   const reply = unit('assistant', 1, authorHeading(), el('div', {}, realHeading, el('p', {}, 'Use a CS mount.')));

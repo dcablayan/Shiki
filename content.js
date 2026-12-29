@@ -50,14 +50,8 @@
     }
   }
 
-  // Routes on supported hosts where Shiki must not inject or scan: sign-in,
-  // consent, onboarding, legal, checkout, and share-view pages. The chat app
-  // itself stays fully supported.
-  const BLOCKED_ROUTE_PATTERN = /^\/(?:login|log-in|signin|sign-in|signup|sign-up|register|auth(?:orize)?|oauth|sso|magic-link|onboarding|welcome|consent|terms|tos|privacy|legal|policies|pricing|plans|upgrade|billing|checkout|payment|subscribe|careers|blog|press|about|help|support|docs|status)(?:\/|$)/i;
-
-  function isSupportedRoute(pathname = location.pathname) {
-    return !BLOCKED_ROUTE_PATTERN.test(String(pathname || "/"));
-  }
+  // Routes on supported hosts are shared with the document-start shield.
+  const isSupportedRoute = globalThis.ShikiPage.supported;
 
   // Coarse route family used to key/invalidate capability caches: the first
   // path segment groups "/", "/c/…", "/chat/…", "/search/…" style app areas.
@@ -298,7 +292,7 @@
   }
 
   function titleFromDocument() {
-    const rawTitle = document.title
+    const rawTitle = (globalThis.ShikiPage?.originalTitle() ?? document.title)
       .replace(/\s*[-|]\s*(ChatGPT|Claude|Gemini|Grok|DeepSeek|Copilot|Perplexity|Meta AI|Character\.AI|Poe|Pi|Vibe|Mistral|Qwen|Kimi).*$/i, "")
       .replace(/^ChatGPT\s*[-|]\s*/i, "");
 
@@ -377,7 +371,11 @@
       }
     });
 
-    return pathMatch || conversations[0];
+    // A fresh chat can have a populated sidebar. Never attach its local notes
+    // to the first historical conversation while the new link is still absent.
+    if (pathMatch) return pathMatch;
+    const title = titleFromDocument();
+    return { id: currentId, href: location.href, title, label: title };
   }
 
   const chatControls = provider().name === "ChatGPT" ? globalThis.ShikiChatGPTControls.create({
@@ -1078,6 +1076,20 @@
   const MESSAGE_SCAN_TAIL_COUNT = 8;
   const MESSAGE_FULL_RECONCILE_MS = 15000;
   let blockCache = new WeakMap(); // node -> { text, sig, blocks }
+  // Keep individual user turns distinct even when someone asks the same question twice.
+  // Some providers re-create their DOM nodes but retain the native message ID.
+  const localTurnIds = new WeakMap();
+  // DOM node counters restart on navigation. Scope them to this page so a
+  // restored frame cannot mistake a later row for the earlier question.
+  const rowNamespace = globalThis.crypto?.randomUUID?.() || "page";
+  let nextTurnId = 0;
+  function userTurnId(node) {
+    const id = node.getAttribute("data-message-id");
+    if (id) return "native:" + id;
+    if (!localTurnIds.has(node)) localTurnIds.set(node, "row:" + rowNamespace + ":" + ++nextTurnId);
+    return localTurnIds.get(node);
+  }
+
   let messageCache = new WeakMap(); // node -> { author, richFormatting, message }
   let dirtyMessageNodes = new WeakSet();
   let forceFullMessageScan = true;
@@ -1624,8 +1636,9 @@
     const root = author === "assistant" ? contentRoot(node) : node;
     const text = messageBodyText(node, author, root);
     const images = collectMessageImages(root);
-    if ((!text || text.length < 2) && !images.length) return { author, message: null };
+    if (!text && !images.length) return { author, message: null };
     const message = { author, text };
+    if (author === "user") message.turnId = userTurnId(node);
     if (images.length) message.images = images;
     // Only reverse-engineer assistant turns: the hosts show user text verbatim,
     // so plain rendering preserves it (and its line breaks) best.
@@ -3333,12 +3346,19 @@
     if (uncertainSubmission) reconcileLateSubmission(turns);
     const messages = extractMessages(turns);
     const generating = detectGenerating();
+    // A visible Stop control is usable while streaming. Some providers instead
+    // mark the answer itself as finished, or attach its final feedback controls.
+    const tail = turns.at(-1);
+    const replyComplete = !generating && messages.at(-1)?.author === "assistant" && !!tail &&
+      (tail.getAttribute("aria-busy") === "false" || tail.getAttribute("data-message-status") === "complete" ||
+        !!tail.querySelector('[data-testid="copy-turn-action-button"],[data-testid="good-response-turn-action-button"]'));
     return {
       provider: provider().name,
       startup: refreshStartupState(generating && messages.length > 0),
       conversation: activeConversation,
       conversations,
       activeConversationId: activeConversation.id,
+      historyTraversal, replyComplete,
       model,
       effort: extractEffort() || (level ? { label: level, level: normOption(level) } : null),
       capabilities: detectedCapabilities || baseCapabilities(),
@@ -3374,7 +3394,7 @@
 
   function sameMessage(left, right) {
     if (left === right) return true;
-    if (!left || !right || left.author !== right.author || left.text !== right.text) return false;
+    if (!left || !right || left.author !== right.author || left.text !== right.text || left.turnId !== right.turnId) return false;
     if (left.blocks !== right.blocks) return false;
     return sameArray(left.images || [], right.images || [], (a, b) => a === b || !!(a && b
       && a.src === b.src && a.alt === b.alt && a.width === b.width && a.height === b.height && a.srcset === b.srcset));
@@ -3399,6 +3419,8 @@
       && left.richFormatting === right.richFormatting
       && left.imageControl === right.imageControl
       && JSON.stringify(left.nativeFeatures) === JSON.stringify(right.nativeFeatures)
+      && left.historyTraversal === right.historyTraversal
+      && left.replyComplete === right.replyComplete
       && left.generating === right.generating
       && left.historyLoading === right.historyLoading
       && left.historyHasMore === right.historyHasMore
@@ -3442,6 +3464,7 @@
     if (frameKeeperObserver) return;
     frameKeeperObserver = new MutationObserver(() => {
       if (!frame || frame.isConnected) return;
+      if (enabled && !nativePassthrough && isSupportedRoute()) globalThis.ShikiPage?.waitForFrame();
       window.setTimeout(remountFrameIfDetached, 150);
     });
     frameKeeperObserver.observe(document.documentElement, { childList: true });
@@ -3470,12 +3493,20 @@
     return state;
   }
 
+  // The provider can confirm a send while its workspace iframe is detached.
+  // Keep only recent opaque receipt IDs in this page, never the draft payload.
+  const acceptedRequests = new Set();
   function notifySkin(type, payload = {}) {
+    if (type === "submit-result" && payload.ok && payload.requestId) {
+      acceptedRequests.add(payload.requestId);
+      if (acceptedRequests.size > 32) acceptedRequests.delete(acceptedRequests.values().next().value);
+    }
     if (!frameReady || !frame?.isConnected || !frame?.contentWindow) return;
     frame.contentWindow.postMessage({ source: HOST_SOURCE, type, ...payload }, SKIN_ORIGIN);
   }
 
   function onWorkspaceReady() {
+    globalThis.ShikiPage?.ready();
     frameReady = true;
     postState(true);
     beginConversationLoad(true);
@@ -3539,6 +3570,8 @@
 
   function ensureFrame() {
     injectStyle();
+    globalThis.ShikiPage?.activate(true);
+    if (!frame?.isConnected) globalThis.ShikiPage?.waitForFrame();
     voicePassthrough = false;
     nativePassthrough = "";
     document.getElementById(NATIVE_RETURN_ID)?.remove();
@@ -3564,6 +3597,7 @@
       frame.style.removeProperty("display");
       document.documentElement.classList.add("shiki-docs-skin-active");
       postState(true);
+      notifySkin("refresh-title");
       return;
     }
 
@@ -3582,6 +3616,7 @@
   }
 
   function hideFrame() {
+    globalThis.ShikiPage?.activate(false);
     if (frame) {
       frame.hidden = true;
       frame.style.setProperty("display", "none", "important");
@@ -4313,7 +4348,9 @@
     if (!initialMount) pushSyncs();
   }
 
+  let navigationRevision = 0;
   function switchConversation(conversationId) {
+    const revision = ++navigationRevision;
     resetHistoryState();
     const match = extractConversations().find((conversation) => conversation.id === conversationId);
     if (!match?.href) return;
@@ -4325,12 +4362,13 @@
 
     const anchor = findConversationAnchor(conversationId, match.href);
     if (anchor) {
+      const before = location.href;
       spaClick(anchor);
       beginConversationLoad();
       // Safety net: if the SPA didn't honor the synthetic click, fall back to a
       // real navigation so clicking a chat never silently does nothing.
       window.setTimeout(() => {
-        if (normalizeId(location.href, -1) !== conversationId && location.href !== match.href) {
+        if (navigationRevision === revision && location.href === before && normalizeId(location.href, -1) !== conversationId && location.href !== match.href) {
           location.assign(match.href);
         }
       }, 900);
@@ -4421,6 +4459,7 @@
   }
 
   function newChat() {
+    const revision = ++navigationRevision;
     resetHistoryState();
     const control = newChatSelectors().map(safeQuery).find(Boolean);
     if (control) {
@@ -4430,7 +4469,7 @@
       // Safety net: if clicking the host's control didn't start a new chat,
       // navigate to the provider's new-chat URL instead.
       window.setTimeout(() => {
-        if (location.href === before) location.assign(newChatUrl());
+        if (navigationRevision === revision && location.href === before) location.assign(newChatUrl());
       }, 900);
       return;
     }
@@ -5096,7 +5135,12 @@
     // Ignore queued workspace actions after handing the page to native UI.
     if (nativePassthrough && message.type !== "toggle-docs-style") return;
 
-    if (message.type === "ready") onWorkspaceReady();
+    if (message.type === "ready") {
+      onWorkspaceReady();
+    }
+    if (message.type === "private-title" && enabled && !frame.hidden) {
+      globalThis.ShikiPage?.setTitle(message.title);
+    }
     if (message.type === "switch-conversation") switchConversation(message.conversationId);
     if (message.type === "request-images") requestVisibleImages(message.ids);
     if (message.type === "load-older-history") loadOlderBatch();
@@ -5104,6 +5148,9 @@
     if (message.type === "new-chat") newChat();
     if (message.type === "send-reconciled" && uncertainSubmission?.confirmed
       && message.requestId === uncertainSubmission.requestId) uncertainSubmission = null;
+    if (message.type === "check-receipt" && acceptedRequests.has(message.requestId)) {
+      notifySkin("submit-result", { requestId: message.requestId, ok: true, reconciled: true });
+    }
     if (message.type === "submit-prompt") {
       const reached = submitPrompt(message.text, message.images, message.requestId);
       if (!reached) notifySkin("submit-result", { requestId: message.requestId, ok: false, reason: "composer-not-found" });
@@ -5173,9 +5220,12 @@
   // capability cache when the app area (route family) changes.
   let lastWatchedHref = location.href;
   let lastWatchedFamily = routeFamily();
-  window.setInterval(() => {
+  let historyTraversal = performance.getEntriesByType("navigation")[0]?.type === "back_forward";
+  function checkRoute(event) {
     if (nativePassthrough && nativePassthrough !== "pending") showNativeReturnControl();
     if (location.href === lastWatchedHref) return;
+    historyTraversal = event?.navigationType === "traverse" || event?.type === "popstate";
+    navigationRevision += 1;
     lastWatchedHref = location.href;
     uncertainSubmission = null;
     const family = routeFamily();
@@ -5187,7 +5237,7 @@
       cacheStats.invalidations += 1;
     }
     const supported = isSupportedRoute();
-    if (enabled && !nativePassthrough && supported && !document.getElementById(FRAME_ID)) {
+    if (enabled && !nativePassthrough && supported && (frame?.hidden || !document.getElementById(FRAME_ID))) {
       ensureFrame();
       startSync();
       window.setTimeout(() => discoverCapabilities(false), 700);
@@ -5195,10 +5245,26 @@
       hideFrame();
       stopSync();
     }
-  }, ROUTE_WATCH_MS);
+  }
+  window.setInterval(checkRoute, ROUTE_WATCH_MS);
+  window.navigation?.addEventListener("currententrychange", checkRoute);
+  window.addEventListener("popstate", checkRoute);
 
-  chrome.storage.local.get({ [STORAGE_KEY]: true, [PROFILE_KEY]: "", [PROFILE_NAME_KEY]: "", [RICH_KEY]: true, [IMAGE_CONTROL_KEY]: "composer" }, (result) => {
+  let privacyShortcut = "N";
+  window.addEventListener("keydown", (event) => {
+    if (!event.isTrusted || event.repeat || event.isComposing || !enabled || !frameReady ||
+        !frame || frame.hidden || nativePassthrough || !isSupportedRoute()) return;
+    if (event.altKey && event.shiftKey && !event.metaKey && !event.ctrlKey &&
+        event.code === "Key" + privacyShortcut) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      notifySkin("privacy-key");
+    }
+  }, true);
+
+  chrome.storage.local.get({ shikiShortcut: "N", [STORAGE_KEY]: true, [PROFILE_KEY]: "", [PROFILE_NAME_KEY]: "", [RICH_KEY]: true, [IMAGE_CONTROL_KEY]: "composer" }, (result) => {
     enabled = Boolean(result[STORAGE_KEY]);
+    privacyShortcut = result.shikiShortcut || "N";
     profileImage = result[PROFILE_KEY] || "";
     profileName = normalizeProfileName(result[PROFILE_NAME_KEY]);
     richFormatting = result[RICH_KEY] !== false;
@@ -5222,6 +5288,8 @@
       [900, 2500, 6000].forEach((delay) => window.setTimeout(() => {
         if (enabled && frame && !frame.isConnected) remountFrameIfDetached();
       }, delay));
+    } else {
+      globalThis.ShikiPage?.activate(false);
     }
   });
 
@@ -5268,6 +5336,7 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
 
+    if (changes.shikiShortcut) privacyShortcut = changes.shikiShortcut.newValue || "N";
     if (changes[STORAGE_KEY]) {
       const next = Boolean(changes[STORAGE_KEY].newValue);
       if (next !== enabled) setEnabled(next);

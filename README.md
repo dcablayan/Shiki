@@ -1,8 +1,8 @@
 # Shiki - Docs Style for AI Chat
 
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Available-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/shiki-docs-style-for-ai/mkppiidnbghccgkfcahljijmimboolme)
-![Upload candidate](https://img.shields.io/badge/Upload%20candidate-v3.0.0-C6A554)
-[![Previous GitHub release](https://img.shields.io/badge/Previous%20GitHub%20release-v1.7.1-111827)](https://github.com/dcablayan/Shiki/releases/tag/v1.7.1)
+![Upload candidate](https://img.shields.io/badge/Upload%20candidate-v4.0.3-C6A554)
+[![GitHub release](https://img.shields.io/badge/GitHub%20release-v4.0.3-111827)](https://github.com/dcablayan/Shiki/releases/tag/v4.0.3)
 ![Safari coming soon](https://img.shields.io/badge/Safari-coming%20soon-64748B)
 ![No telemetry](https://img.shields.io/badge/no%20telemetry-local%20only-16A34A)
 
@@ -19,9 +19,12 @@ or telemetry.
 
 ## Download
 
-- [Shiki v3.0.0 ZIP](dist/shiki-chrome-webstore-v3.0.0.zip) is a local upload candidate. Run `npm run package` to build it.
-- [Previous GitHub release: Shiki v1.7.1](https://github.com/dcablayan/Shiki/releases/tag/v1.7.1)
+- [Download the Shiki v4.0.3 Chrome extension ZIP](https://github.com/dcablayan/Shiki/releases/download/v4.0.3/shiki-chrome-webstore-v4.0.3.zip)
+- [Read the v4.0.3 release notes](https://github.com/dcablayan/Shiki/releases/tag/v4.0.3)
 - [Chrome Web Store download](https://chromewebstore.google.com/detail/shiki-docs-style-for-ai/mkppiidnbghccgkfcahljijmimboolme)
+
+To build the upload package locally, run `npm run package` from the v4.0.3
+source checkout. The output is `dist/shiki-chrome-webstore-v4.0.3.zip`.
 
 The last recorded Chrome Web Store version is **1.3.0**; the current live listing
 version was not reverified for this candidate.
@@ -32,6 +35,80 @@ automatically. Safari support is coming soon.
 **Chrome may show a trusted-developer warning because Shiki is published by a
 new developer account that has not built trusted developer status yet. That
 warning is expected while the publisher account is new.**
+
+## What's New In 4.0.3
+
+- Comments stay folded when Chrome rebuilds the workspace. Choosing a
+  different passage opens a separate draft. **Switch draft** returns to the
+  first question and its original quote.
+- Turning on Library mode from the popup also updates an open question.
+  Library names now belong to a specific provider. If you named a document
+  in an earlier Library build, use **Rename** once on the correct site.
+  Leaving **Private tab title** off lets the site control the browser tab.
+  The heading inside the document still uses a Library label.
+- One-character answers are readable. Loading earlier messages keeps the
+  current reply in place. Instant mode keeps an unfinished answer hidden
+  when you return from Notes only.
+- If a provider confirms a send while the workspace is rebuilding, Shiki
+  clears the matching recovered draft. It never retries automatically.
+
+## What's New In 4.0.2
+
+- Shiki checks the question in its assigned document before moving notes and
+  titles. It can follow a full page load or a one-character question. Going
+  Back or Forward cancels the transfer. In a fresh blank document, open
+  **Notes** and choose **Restore previous notes** to recover an unmatched
+  note and title from the current tab.
+- Comments stay folded after a redraw or a delayed confirmation. After a
+  workspace rebuild, a covered composer can restore an unconfirmed draft
+  for review. Use **Switch draft** if a second draft is already open.
+- Library mode starts with numbered sidebar labels. Use **Rename** there
+  to set a separate public name. Standard names remain in standard view.
+- **Instant** waits for a completion signal. If Shiki cannot confirm that
+  the provider finished, choose **Show answer** to read the response.
+
+## What's New In 4.0.1
+
+- Notes-only mode stays on through a reload or workspace rebuild. Use the
+  shortcut or Return to document to get back to your draft.
+- New documents hold their notes and title in the current tab. After your
+  first question gets a conversation URL, Shiki saves them with that document.
+- Pending questions stay folded when you change response display. Repeating
+  text in a comment leaves earlier questions alone.
+- If a send fails while you're writing a second comment, choose **Switch draft**
+  to review either draft and its quote. Switching never submits a question.
+
+## What's New In 4.0.0
+
+Use the book button or the extension popup to turn on **Library mode**. This
+replaces chat names with document labels, folds questions into the margin,
+waits for complete replies and hides provider controls. **Tools** brings
+the controls back. Library and standard views remember separate preferences.
+
+- **View** switches between Documents, Notebook, Reader, Spreadsheet, Editor
+  and Markdown. Pick Live, Instant (when complete), Paragraph or Manual
+  responses. Open a folded question or answer to read it.
+- **Add comment** asks a question without leaving a permanent input on the page.
+  Select text in a response or your notes to ask about that passage. The
+  quoted text and question are sent to the displayed provider only on submission.
+- **Notes** opens an editable local notebook for the current conversation.
+  Select response text and choose **Add to notes** to save an excerpt.
+  **Option + Shift + N** on Mac or **Alt + Shift + N** elsewhere toggles
+  notes only. Press again to return to your draft and scroll position.
+- In **View**, change the shortcut letter, set an optional local tab title,
+  or enable a reading window. Adjust its height and blur and reveal text
+  with the pointer, a click, or a fixed window in the center.
+- A neutral page covers supported routes at startup. Sign-in pages and
+  intentional switches to provider features keep their native interface.
+
+These are display controls. The browser address, favicon and history can
+still identify the site. The provider receives submitted messages as usual.
+The **In this tab** label means the provider has yet to assign a conversation.
+Keep that tab open until the first question appears in the new conversation.
+If Shiki cannot confirm the destination within a minute, check **Notes** in a
+blank document in that tab for **Restore previous notes**.
+Shiki saves notes and titles for assigned conversations in this browser profile.
+Clearing extension storage or removing Shiki deletes those saved copies.
 
 ## What's New In 3.0.0
 
@@ -191,10 +268,12 @@ Core files:
 | `content.js` | Reads the host page and bridges actions |
 | `index.html` | Docs-style overlay markup and styles |
 | `skin.js` | Overlay rendering, composer, settings, and storage |
+| `library.js` / `library.css` | Library profiles, reading styles, annotations, notes and shortcuts |
+| `shield.js` / `shield.css` | Early document cover and browser tab title restoration |
 | `popup.html` / `popup.js` | Toolbar popup settings |
 
-Install the pinned build dependency once, then create the optimized Chrome
-package:
+Use Node.js 20 or newer to install the pinned dependencies, run the tests
+and build the Chrome package.
 
 ```sh
 npm install
@@ -202,7 +281,23 @@ npm test
 npm run package
 ```
 
-The package build minifies JavaScript and inline CSS, compacts manifest/locale
+To exercise the packaged extension, install Playwright's Chromium browser
+once. The browser test command rebuilds the package before each run.
+
+```sh
+npx playwright install chromium
+npm run test:browser
+```
+
+The suite runs in an isolated browser profile with simulated provider pages
+at 1440 × 900 and 390 × 844. It checks notes-only recovery, two-tab isolation,
+Back navigation, first submissions, pending drafts, repeated comments,
+redraws, late confirmations, interrupted replies, opening another passage
+with a draft and switching between providers with identical URL paths.
+Screenshots, accessibility snapshots and a check log go to
+`dist/library-checks/`. Set `SHIKI_EVIDENCE` to use another directory.
+
+The package build minifies JavaScript and CSS, compacts manifest/locale
 JSON, validates the optimized provider adapter, syntax-checks every shipped
 script, and emits entries in deterministic order. Readable source files remain
 unchanged in the repository.

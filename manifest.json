@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extensionName__",
-  "version": "3.0.0",
+  "version": "4.0.3",
   "description": "__MSG_extensionDescription__",
   "default_locale": "en",
   "icons": {
@@ -76,6 +76,34 @@
         "content.js"
       ],
       "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://claude.ai/*",
+        "https://gemini.google.com/*",
+        "https://grok.com/*",
+        "https://chat.deepseek.com/*",
+        "https://copilot.microsoft.com/*",
+        "https://www.perplexity.ai/*",
+        "https://www.meta.ai/*",
+        "https://meta.ai/*",
+        "https://character.ai/*",
+        "https://poe.com/*",
+        "https://pi.ai/*",
+        "https://hey.pi.ai/*",
+        "https://chat.mistral.ai/*",
+        "https://chat.qwen.ai/*",
+        "https://www.kimi.com/*"
+      ],
+      "css": [
+        "shield.css"
+      ],
+      "js": [
+        "shield.js"
+      ],
+      "run_at": "document_start"
     }
   ],
   "commands": {
@@ -92,6 +120,8 @@
       "resources": [
         "index.html",
         "skin.js",
+        "library.js",
+        "library.css",
         "i18n.js",
         "provider-adapters.js"
       ],

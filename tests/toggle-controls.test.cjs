@@ -185,7 +185,7 @@ test("a rejected sidebar edit restores only its own pin without undoing a newer 
   const source = read("skin.js");
   const writes = [], statuses = [];
   const context = vm.createContext({
-    PINNED_KEY: "pins", ALIAS_KEY: "aliases", HIDDEN_KEY: "hidden",
+    PINNED_KEY: "pins", ALIAS_KEY: "aliases", LIBRARY_ALIAS_KEY: "libraryAliases", HIDDEN_KEY: "hidden",
     pinnedIds: new Set(["original"]), aliases: {}, hiddenIds: new Set(),
     renderConversations() {}, conversationList: { setAttribute() {} },
     t: key => key, document: { querySelector: () => null }, showToast: value => statuses.push(value),

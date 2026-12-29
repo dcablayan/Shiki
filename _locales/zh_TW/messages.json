@@ -496,5 +496,179 @@
   },
   "openSettingsFailed": {
     "message": "請透過瀏覽器工具列中的擴充功能圖示開啟 Shiki。"
+  },
+  "libraryMode": {
+    "message": "圖書館模式"
+  },
+  "library": {
+    "message": "圖書館"
+  },
+  "notes": {
+    "message": "筆記"
+  },
+  "notesOnly": {
+    "message": "只顯示筆記"
+  },
+  "smaller": {
+    "message": "縮小文字"
+  },
+  "larger": {
+    "message": "放大文字"
+  },
+  "addComment": {
+    "message": "新增註解"
+  },
+  "personalNotes": {
+    "message": "個人筆記"
+  },
+  "notesHint": {
+    "message": "在此寫筆記…"
+  },
+  "workspaceStyle": {
+    "message": "工作區樣式"
+  },
+  "documents": {
+    "message": "文件"
+  },
+  "notebook": {
+    "message": "筆記本"
+  },
+  "reader": {
+    "message": "閱讀器"
+  },
+  "spreadsheet": {
+    "message": "試算表"
+  },
+  "editor": {
+    "message": "編輯器"
+  },
+  "replyDisplay": {
+    "message": "回覆顯示"
+  },
+  "liveText": {
+    "message": "即時"
+  },
+  "instant": {
+    "message": "完成後顯示"
+  },
+  "paragraph": {
+    "message": "逐段顯示"
+  },
+  "manual": {
+    "message": "手動"
+  },
+  "foldQuestions": {
+    "message": "摺疊問題"
+  },
+  "marginOnly": {
+    "message": "用註解提問"
+  },
+  "privateTitle": {
+    "message": "自訂分頁標題"
+  },
+  "untitled": {
+    "message": "無標題文件"
+  },
+  "documentTitle": {
+    "message": "文件標題"
+  },
+  "readingBand": {
+    "message": "閱讀視窗"
+  },
+  "windowSize": {
+    "message": "高度"
+  },
+  "blur": {
+    "message": "模糊度"
+  },
+  "reveal": {
+    "message": "顯示方式"
+  },
+  "followPointer": {
+    "message": "跟隨游標"
+  },
+  "onClick": {
+    "message": "點按時"
+  },
+  "center": {
+    "message": "置中"
+  },
+  "notesShortcut": {
+    "message": "只顯示筆記快速鍵"
+  },
+  "askSelection": {
+    "message": "提問"
+  },
+  "saveSelection": {
+    "message": "加入筆記"
+  },
+  "askHint": {
+    "message": "輸入問題…"
+  },
+  "question": {
+    "message": "問題"
+  },
+  "documentNumber": {
+    "message": "文件 $1"
+  },
+  "noDocuments": {
+    "message": "沒有文件"
+  },
+  "reloadDocument": {
+    "message": "重新載入文件"
+  },
+  "savedLocally": {
+    "message": "已儲存到本機"
+  },
+  "notSaved": {
+    "message": "未儲存"
+  },
+  "newDocument": {
+    "message": "新增文件"
+  },
+  "searchDocuments": {
+    "message": "搜尋文件"
+  },
+  "switchFailed": {
+    "message": "無法開啟文件。"
+  },
+  "localOnly": {
+    "message": "僅限此裝置"
+  },
+  "hideQuestion": {
+    "message": "隱藏問題"
+  },
+  "showQuestion": {
+    "message": "顯示問題"
+  },
+  "hideAnswer": {
+    "message": "隱藏回答"
+  },
+  "showAnswer": {
+    "message": "顯示回答"
+  },
+  "sendTo": {
+    "message": "傳送至 $1"
+  },
+  "sendQuestion": {
+    "message": "傳送問題"
+  },
+  "sendExcerpt": {
+    "message": "連同引文傳送"
+  },
+  "recoverNotes": {
+    "message": "還原先前的筆記"
+  },
+  "instantHint": {
+    "message": "若無法確認是否完成，請選擇「顯示回答」來閱讀。"
+  },
+  "checkDocument": {
+    "message": "無法確認是否已傳送。請先檢查文件，再試一次。"
+  },
+  "switchDraft": {
+    "message": "切換草稿 ($1)"
+  },
+  "inThisTab": {
+    "message": "僅限此分頁"
   }
 }

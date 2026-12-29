@@ -496,5 +496,179 @@
   },
   "openSettingsFailed": {
     "message": "ブラウザのツールバーにある拡張機能アイコンから Shiki を開いてください。"
+  },
+  "libraryMode": {
+    "message": "図書館モード"
+  },
+  "library": {
+    "message": "図書館"
+  },
+  "notes": {
+    "message": "メモ"
+  },
+  "notesOnly": {
+    "message": "メモのみ"
+  },
+  "smaller": {
+    "message": "文字を縮小"
+  },
+  "larger": {
+    "message": "文字を拡大"
+  },
+  "addComment": {
+    "message": "コメントを追加"
+  },
+  "personalNotes": {
+    "message": "個人メモ"
+  },
+  "notesHint": {
+    "message": "ここにメモを入力…"
+  },
+  "workspaceStyle": {
+    "message": "表示スタイル"
+  },
+  "documents": {
+    "message": "ドキュメント"
+  },
+  "notebook": {
+    "message": "ノート"
+  },
+  "reader": {
+    "message": "リーダー"
+  },
+  "spreadsheet": {
+    "message": "スプレッドシート"
+  },
+  "editor": {
+    "message": "エディタ"
+  },
+  "replyDisplay": {
+    "message": "回答の表示"
+  },
+  "liveText": {
+    "message": "リアルタイム"
+  },
+  "instant": {
+    "message": "完了時に一括"
+  },
+  "paragraph": {
+    "message": "段落ごと"
+  },
+  "manual": {
+    "message": "手動"
+  },
+  "foldQuestions": {
+    "message": "質問を折りたたむ"
+  },
+  "marginOnly": {
+    "message": "コメントから質問"
+  },
+  "privateTitle": {
+    "message": "タブ名を変更"
+  },
+  "untitled": {
+    "message": "無題のドキュメント"
+  },
+  "documentTitle": {
+    "message": "ドキュメント名"
+  },
+  "readingBand": {
+    "message": "読書ウィンドウ"
+  },
+  "windowSize": {
+    "message": "高さ"
+  },
+  "blur": {
+    "message": "ぼかし"
+  },
+  "reveal": {
+    "message": "表示方法"
+  },
+  "followPointer": {
+    "message": "ポインターに追従"
+  },
+  "onClick": {
+    "message": "クリック時"
+  },
+  "center": {
+    "message": "中央"
+  },
+  "notesShortcut": {
+    "message": "メモのみのショートカット"
+  },
+  "askSelection": {
+    "message": "質問"
+  },
+  "saveSelection": {
+    "message": "メモに追加"
+  },
+  "askHint": {
+    "message": "質問を入力…"
+  },
+  "question": {
+    "message": "質問"
+  },
+  "documentNumber": {
+    "message": "ドキュメント $1"
+  },
+  "noDocuments": {
+    "message": "ドキュメントなし"
+  },
+  "reloadDocument": {
+    "message": "再読み込み"
+  },
+  "savedLocally": {
+    "message": "端末に保存済み"
+  },
+  "notSaved": {
+    "message": "未保存"
+  },
+  "newDocument": {
+    "message": "新規ドキュメント"
+  },
+  "searchDocuments": {
+    "message": "ドキュメントを検索"
+  },
+  "switchFailed": {
+    "message": "文書を開けませんでした。"
+  },
+  "localOnly": {
+    "message": "この端末のみ"
+  },
+  "hideQuestion": {
+    "message": "質問を隠す"
+  },
+  "showQuestion": {
+    "message": "質問を表示"
+  },
+  "hideAnswer": {
+    "message": "回答を隠す"
+  },
+  "showAnswer": {
+    "message": "回答を表示"
+  },
+  "sendTo": {
+    "message": "$1 に送信"
+  },
+  "sendQuestion": {
+    "message": "質問を送信"
+  },
+  "sendExcerpt": {
+    "message": "引用を含めて送信"
+  },
+  "recoverNotes": {
+    "message": "前のメモを復元"
+  },
+  "instantHint": {
+    "message": "完了を確認できない場合は、「回答を表示」を選んでください。"
+  },
+  "checkDocument": {
+    "message": "送信を確認できませんでした。再試行する前にドキュメントを確認してください。"
+  },
+  "switchDraft": {
+    "message": "下書きを切り替え（$1）"
+  },
+  "inThisTab": {
+    "message": "このタブのみ"
   }
 }

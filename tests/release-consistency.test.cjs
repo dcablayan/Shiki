@@ -28,9 +28,9 @@ test("all manifest host lists are identical", () => {
   assert.deepEqual(resourceMatches, manifest.host_permissions.slice().sort());
 });
 
-test("v3.0.0 release metadata is internally consistent", () => {
+test("current release metadata is internally consistent", () => {
   const readme = read("README.md");
-  assert.equal(manifest.version, "3.0.0");
+  assert.match(manifest.version, /^\d+\.\d+\.\d+$/);
   assert.equal(pkg.version, manifest.version);
   assert.equal(lock.version, manifest.version);
   assert.equal(lock.packages[""].version, manifest.version);
@@ -41,8 +41,10 @@ test("v3.0.0 release metadata is internally consistent", () => {
     assert.ok(read(file).includes(archive), `${file} must point to the current package`);
   }
   assert.doesNotMatch(readme, /## What's New In 1\.[0-6]/);
-  assert.match(read("docs/chrome-webstore-listing.md"), /Candidate version:\s*\n\s*3\.0\.0/);
-  assert.match(read("docs/chrome-webstore-prep.md"), /Next candidate: `3\.0\.0`/);
+  const listing = read("docs/chrome-webstore-listing.md");
+  assert.equal(listing.match(/Candidate version:\s*(\d+\.\d+\.\d+)/)?.[1], manifest.version);
+  const prep = read("docs/chrome-webstore-prep.md");
+  assert.equal(prep.match(/Next candidate: `(\d+\.\d+\.\d+)`/)?.[1], manifest.version);
 });
 
 test("manifest hosts exactly match provider adapters", () => {
@@ -66,6 +68,17 @@ test("shared adapter loads before provider consumers", () => {
   assert.ok(read("popup.html").indexOf('src="i18n.js') < read("popup.html").indexOf('src="popup.js'));
 });
 
+test("the reading workspace loads in dependency order and browser checks rebuild the package", () => {
+  const workspace = read("index.html");
+  const scripts = ["i18n.js", "library.js", "skin.js"].map(name => workspace.indexOf('src="' + name));
+  assert.ok(scripts[0] >= 0 && scripts[0] < scripts[1] && scripts[1] < scripts[2]);
+  assert.ok(workspace.includes('href="library.css"'));
+  for (const resource of ["library.js", "library.css"]) {
+    assert.ok(manifest.web_accessible_resources.some(rule => rule.resources.includes(resource)));
+  }
+  assert.match(pkg.scripts["test:browser"], /^npm run package\s*&&\s*node tests\/library-browser\.cjs$/);
+});
+
 test("public disclosures mention every supported host", () => {
   const publicCopy = [read("README.md"), read("PRIVACY.md"), read("docs/chrome-webstore-listing.md")].join("\n");
   adapterHosts.forEach((host) => assert.match(publicCopy, new RegExp(host.replace(/\./g, "\\."))));
@@ -82,7 +95,11 @@ test("all native locales contain the same complete message catalog", () => {
   locales.forEach((locale) => {
     const messages = JSON.parse(read(`_locales/${locale}/messages.json`));
     assert.deepEqual(Object.keys(messages).sort(), Object.keys(english).sort(), `${locale} message keys`);
-    Object.values(messages).forEach((entry) => assert.ok(entry.message));
+    Object.entries(messages).forEach(([key, entry]) => {
+      assert.ok(entry.message);
+      const slots = value => (value.match(/\$\d+/g) || []).sort();
+      assert.deepEqual(slots(entry.message), slots(english[key].message), locale + " " + key);
+    });
   });
   assert.equal(manifest.name, "__MSG_extensionName__");
   assert.equal(manifest.description, "__MSG_extensionDescription__");
@@ -91,7 +108,7 @@ test("all native locales contain the same complete message catalog", () => {
   [read("popup.html"), read("index.html")].forEach((html) => {
     for (const match of html.matchAll(/data-i18n(?:-[a-z-]+)?="([^"]+)"/g)) referenced.add(match[1]);
   });
-  [read("popup.js"), read("skin.js")].forEach((source) => {
+  [read("popup.js"), read("skin.js"), read("library.js")].forEach((source) => {
     for (const match of source.matchAll(/\bt\("([^"]+)"/g)) referenced.add(match[1]);
   });
   referenced.forEach((key) => assert.ok(english[key], `missing locale message ${key}`));

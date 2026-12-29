@@ -496,5 +496,179 @@
   },
   "openSettingsFailed": {
     "message": "Open Shiki from the extension icon in your browser toolbar."
+  },
+  "libraryMode": {
+    "message": "Library mode"
+  },
+  "library": {
+    "message": "Library"
+  },
+  "notes": {
+    "message": "Notes"
+  },
+  "notesOnly": {
+    "message": "Notes only"
+  },
+  "smaller": {
+    "message": "Decrease text size"
+  },
+  "larger": {
+    "message": "Increase text size"
+  },
+  "addComment": {
+    "message": "Add comment"
+  },
+  "personalNotes": {
+    "message": "Personal notes"
+  },
+  "notesHint": {
+    "message": "Write your notes here…"
+  },
+  "workspaceStyle": {
+    "message": "Workspace style"
+  },
+  "documents": {
+    "message": "Documents"
+  },
+  "notebook": {
+    "message": "Notebook"
+  },
+  "reader": {
+    "message": "Reader"
+  },
+  "spreadsheet": {
+    "message": "Spreadsheet"
+  },
+  "editor": {
+    "message": "Editor"
+  },
+  "replyDisplay": {
+    "message": "Responses"
+  },
+  "liveText": {
+    "message": "Live"
+  },
+  "instant": {
+    "message": "Instant"
+  },
+  "paragraph": {
+    "message": "Paragraph"
+  },
+  "manual": {
+    "message": "Manual"
+  },
+  "foldQuestions": {
+    "message": "Fold questions"
+  },
+  "marginOnly": {
+    "message": "Use comments for questions"
+  },
+  "privateTitle": {
+    "message": "Private tab title"
+  },
+  "untitled": {
+    "message": "Untitled document"
+  },
+  "documentTitle": {
+    "message": "Document title"
+  },
+  "readingBand": {
+    "message": "Reading window"
+  },
+  "windowSize": {
+    "message": "Height"
+  },
+  "blur": {
+    "message": "Blur"
+  },
+  "reveal": {
+    "message": "Reveal"
+  },
+  "followPointer": {
+    "message": "Follow pointer"
+  },
+  "onClick": {
+    "message": "On click"
+  },
+  "center": {
+    "message": "Center"
+  },
+  "notesShortcut": {
+    "message": "Notes-only shortcut"
+  },
+  "askSelection": {
+    "message": "Ask"
+  },
+  "saveSelection": {
+    "message": "Add to notes"
+  },
+  "askHint": {
+    "message": "Write a question…"
+  },
+  "question": {
+    "message": "Question"
+  },
+  "documentNumber": {
+    "message": "Document $1"
+  },
+  "noDocuments": {
+    "message": "No documents"
+  },
+  "reloadDocument": {
+    "message": "Reload document"
+  },
+  "savedLocally": {
+    "message": "Saved locally"
+  },
+  "notSaved": {
+    "message": "Not saved"
+  },
+  "newDocument": {
+    "message": "New document"
+  },
+  "searchDocuments": {
+    "message": "Search documents"
+  },
+  "switchFailed": {
+    "message": "Couldn’t open that document."
+  },
+  "localOnly": {
+    "message": "On this device"
+  },
+  "hideQuestion": {
+    "message": "Hide question"
+  },
+  "showQuestion": {
+    "message": "Show question"
+  },
+  "hideAnswer": {
+    "message": "Hide answer"
+  },
+  "showAnswer": {
+    "message": "Show answer"
+  },
+  "sendTo": {
+    "message": "Send to $1"
+  },
+  "sendQuestion": {
+    "message": "Send question"
+  },
+  "sendExcerpt": {
+    "message": "Send with quoted text"
+  },
+  "recoverNotes": {
+    "message": "Restore previous notes"
+  },
+  "instantHint": {
+    "message": "If completion is unclear, choose Show answer to read the reply."
+  },
+  "checkDocument": {
+    "message": "Couldn’t confirm sending. Check the document before trying again."
+  },
+  "switchDraft": {
+    "message": "Switch draft ($1)"
+  },
+  "inThisTab": {
+    "message": "In this tab"
   }
 }

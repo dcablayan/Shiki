@@ -104,6 +104,8 @@
   // skin-only and persisted. `editingId` holds the chat being renamed inline and
   // suspends list re-rendering so the input isn't destroyed mid-edit.
   const ALIAS_KEY = "shikiChatAliases";
+  const LIBRARY_ALIAS_KEY = "shikiLibraryAliases";
+  let libraryAliases = {};
   const HIDDEN_KEY = "shikiHiddenChats";
   let aliases = {};
   let hiddenIds = new Set();
@@ -981,7 +983,7 @@
     // Do not promote an older image the user only encounters after scrolling.
     requestAnimationFrame(() => requestAnimationFrame(() => { priorityImageChosen = true; }));
     if (limited) showToast(t("startupStillLoading"));
-    if (!document.hidden && document.hasFocus()) promptLine?.focus({ preventScroll: true });
+    if (!document.hidden && document.hasFocus() && !globalThis.ShikiLibrary?.covered()) promptLine?.focus({ preventScroll: true });
   }
 
   function applyStartupState(startup) {
@@ -1048,15 +1050,20 @@
   // Sidebar edits operate on the extension's local list only. Serialize writes
   // per collection and keep newer changes separate from in-flight snapshots.
   const sidebarWrites = new Map();
+  const isAliasKey = key => key === ALIAS_KEY || key === LIBRARY_ALIAS_KEY;
 
   function setSidebarValue(key, value) {
     if (key === PINNED_KEY) pinnedIds = new Set(Array.isArray(value) ? value : []);
     if (key === HIDDEN_KEY) hiddenIds = new Set(Array.isArray(value) ? value : []);
-    if (key === ALIAS_KEY) aliases = value && typeof value === "object" ? { ...value } : {};
+    if (isAliasKey(key)) {
+      const names = value && typeof value === "object" ? { ...value } : {};
+      if (key === ALIAS_KEY) aliases = names;
+      else libraryAliases = names;
+    }
   }
 
   function mergeSidebarValue(key, value, changes) {
-    if (key === ALIAS_KEY) {
+    if (isAliasKey(key)) {
       const next = { ...value };
       for (const [id, text] of changes) {
         if (text) next[id] = text;
@@ -1077,7 +1084,7 @@
     let queue = sidebarWrites.get(key);
     const idle = !queue;
     if (!queue) {
-      const saved = key === ALIAS_KEY ? aliases : Array.from(key === PINNED_KEY ? pinnedIds : hiddenIds);
+      const saved = isAliasKey(key) ? (key === ALIAS_KEY ? aliases : libraryAliases) : Array.from(key === PINNED_KEY ? pinnedIds : hiddenIds);
       queue = { saved, changes: new Map() };
       sidebarWrites.set(key, queue);
     }
@@ -1113,7 +1120,7 @@
       }
       if (storage && (slow || failed)) {
         try {
-          const stored = await storage.get({ [key]: key === ALIAS_KEY ? {} : [] });
+          const stored = await storage.get({ [key]: isAliasKey(key) ? {} : [] });
           queue.saved = stored[key];
           failed = JSON.stringify(queue.saved) !== JSON.stringify(next);
         } catch { /* keep the last confirmed collection */ }
@@ -1131,11 +1138,11 @@
 
   function loadStored() {
     const defaults = {
-      [PINNED_KEY]: [], [HIDDEN_KEY]: [], [ALIAS_KEY]: {}, [IMAGE_CONTROL_KEY]: "composer",
+      [PINNED_KEY]: [], [HIDDEN_KEY]: [], [ALIAS_KEY]: {}, [LIBRARY_ALIAS_KEY]: {}, [IMAGE_CONTROL_KEY]: "composer",
       [TIERS_KEY]: null, [LEGACY_CHATGPT_PRO_KEY]: false, [PLAN_MODE_KEY]: {}
     };
     const apply = (data) => {
-      for (const key of [PINNED_KEY, HIDDEN_KEY, ALIAS_KEY]) {
+      for (const key of [PINNED_KEY, HIDDEN_KEY, ALIAS_KEY, LIBRARY_ALIAS_KEY]) {
         if (!sidebarWrites.has(key)) setSidebarValue(key, data[key]);
       }
       const tiers = data[TIERS_KEY];
@@ -1171,14 +1178,18 @@
     editSidebar(PINNED_KEY, id, !pinnedIds.has(id));
   }
 
-  // The label to show for a chat: a user-set alias wins over the host title.
-  function displayLabel(conversation) {
-    const id = conversation.id;
-    return (id && aliases[id]) || conversation.label || conversation.title || "Conversation";
+  // A path such as / or /chat can exist on several providers. A legacy
+  // public alias without a provider cannot be safely attributed to one site.
+  const publicAliasId = id => currentProvider + ":" + id;
+  function publicLabel(id) {
+    const index = conversations.findIndex(item => item.id === id);
+    return libraryAliases[publicAliasId(id)] || (index < 0 ? t("untitled") : t("documentNumber", [index + 1]));
   }
 
-  function setAlias(id, value) {
-    editSidebar(ALIAS_KEY, id, String(value || "").trim());
+  function displayLabel(conversation) {
+    const id = conversation.id;
+    if (library.isPublic()) return publicLabel(id);
+    return (id && aliases[id]) || conversation.label || conversation.title || "Conversation";
   }
 
   // "Remove from list" hides a chat from the Shiki sidebar only — it does NOT
@@ -1194,6 +1205,8 @@
   function startRename(conversation, rowEl) {
     if (!conversationList || !rowEl) return;
     closeMenu();
+    const aliasKey = library.isPublic() ? LIBRARY_ALIAS_KEY : ALIAS_KEY;
+    const aliasId = library.isPublic() ? publicAliasId(conversation.id) : conversation.id;
     editingId = conversation.id;
 
     const input = document.createElement("input");
@@ -1211,7 +1224,7 @@
       const value = input.value;
       input.remove();
       editingId = "";
-      if (commit) setAlias(conversation.id, value);
+      if (commit) editSidebar(aliasKey, aliasId, value.trim());
       renderConversations();
     };
 
@@ -1374,7 +1387,7 @@
     if (!matches.length) {
       const empty = document.createElement("div");
       empty.className = "conversation-empty";
-      empty.textContent = query ? "No chats found" : "No conversations yet";
+      empty.textContent = library.isPublic() ? t("noDocuments") : query ? "No chats found" : "No conversations yet";
       conversationList.appendChild(empty);
       lastConversationRenderKey = renderKey;
       return;
@@ -1388,7 +1401,7 @@
     if (pinned.length) {
       addGroupLabel(t("pinned"));
       pinned.forEach((conversation) => conversationList.appendChild(buildConversationRow(conversation, indexOf(conversation))));
-      if (regular.length) addGroupLabel("Chats");
+      if (regular.length) addGroupLabel(library.isPublic() ? t("documents") : "Chats");
     }
     regular.forEach((conversation) => conversationList.appendChild(buildConversationRow(conversation, indexOf(conversation))));
     // Preserve the user's scroll position across background-sync rebuilds, so
@@ -1405,7 +1418,8 @@
       : { ...fallback, ...input };
 
     activeConversationId = next.id;
-    const shownTitle = (next.id && aliases[next.id]) || next.title || next.label || t("conversationName");
+    const shownTitle = library.title() || (library.isPublic() ? publicLabel(next.id)
+      : (next.id && aliases[next.id]) || next.title || next.label || t("conversationName"));
     const selectionKey = `${next.id}\u0001${shownTitle}`;
     if (selectionKey !== lastSelectedConversationKey) {
       conversationTitleTargets.forEach((target) => {
@@ -1418,7 +1432,8 @@
 
     renderConversations(conversations, next.id);
 
-    if (!options.silent) {
+    if (!options.silent && next.id !== lastSyncedConversationId) {
+      library.switching();
       renderedMessages = [];
       imageObserver?.disconnect();
       if (documentContent) documentContent.textContent = "";
@@ -1534,14 +1549,17 @@
       renderedMessages = [];
       imageObserver?.disconnect();
       if (documentContent) documentContent.textContent = "";
+      globalThis.ShikiLibrary?.openDocument(currentProvider, incomingId, state.historyTraversal);
       lastSyncedConversationId = incomingId;
       restoredSend = null;
       scrollToBottomOnLoad = true;
       pendingSwitchId = "";
     }
 
+    if (hostCaughtUp && state.conversation) globalThis.ShikiLibrary?.rememberTitle(state.conversation.title);
     if (Array.isArray(state.messages) && hostCaughtUp) {
-      renderDocumentContent(state.messages);
+      if (globalThis.ShikiLibrary) globalThis.ShikiLibrary.updateMessages(state.messages, !!state.generating, state.replyComplete);
+      else renderDocumentContent(state.messages);
     }
 
     if (hostCaughtUp) {
@@ -1973,6 +1991,8 @@
       streamingCaret.remove();
     }
     wrap.textContent = "";
+    wrap.removeAttribute?.("data-expanded");
+    wrap.classList?.remove?.("folded-turn", "current-cell");
     let blocks = item && item.blocks;
     // User prompts arrive as raw text; parse their markdown into the block model
     // so they render formatted like replies (honoring the plain-text toggle).
@@ -2050,6 +2070,7 @@
     }
     documentContent.insertBefore(fragment, documentContent.firstChild);
     renderedMessages = next;
+    globalThis.ShikiLibrary?.decorateRows(next);
 
     requestAnimationFrame(() => {
       const finish = () => { loadingOlderRequest = false; };
@@ -2084,7 +2105,7 @@
   // Follow the actual conversation, not blank space from the document's minimum
   // page height. Rectangles include CSS zoom; scroll offsets do not.
   function scrollToConversationEnd(scroller) {
-    const tail = document.querySelector(".composer");
+    const tail = globalThis.ShikiLibrary?.tail() || document.querySelector(".composer");
     if (!scroller || !tail) return;
     const viewport = scroller.getBoundingClientRect();
     const scale = viewport.height / scroller.offsetHeight || 1;
@@ -2093,7 +2114,7 @@
   }
 
   function nearBottom(scroller, threshold = 140) {
-    const tail = document.querySelector(".composer");
+    const tail = globalThis.ShikiLibrary?.tail() || document.querySelector(".composer");
     if (tail) {
       const viewport = scroller.getBoundingClientRect();
       const scale = viewport.height / scroller.offsetHeight || 1;
@@ -2161,8 +2182,9 @@
       optimisticThinkingUntil = 0;
     }
     const optimistic = !!pendingSend || Date.now() < optimisticThinkingUntil;
-    setThinking((generating || optimistic) && !assistantReplying);
-    updateStreamingCaret(generating && assistantReplying);
+    const live = !globalThis.ShikiLibrary?.quiet();
+    setThinking(live && (generating || optimistic) && !assistantReplying);
+    updateStreamingCaret(live && generating && assistantReplying);
     if (!generating && assistantReplying) optimisticThinkingUntil = 0;
   }
 
@@ -2172,6 +2194,7 @@
   // the choppy full redraw while the model is responding.
   function sameRenderedMessage(a, b) {
     if (!a || !b || a.author !== b.author || a.text !== b.text || a.blockKey !== b.blockKey) return false;
+    if (a.turnId && b.turnId && a.turnId !== b.turnId) return false;
     if (a.images === b.images) return true;
     return !!a.images && !!b.images && a.images.length === b.images.length
       && a.images.every((image, index) => {
@@ -2195,6 +2218,7 @@
       return {
         author: message.author === "user" ? "user" : "assistant",
         text: message.text || "",
+        turnId: message.turnId,
         blocks: Array.isArray(message.blocks) && message.blocks.length ? message.blocks : null,
         blockKey: Array.isArray(message.blocks) && message.blocks.length
           ? blocksFingerprint(message.blocks)
@@ -2266,6 +2290,7 @@
     }
 
     renderedMessages = next;
+    globalThis.ShikiLibrary?.decorateRows(next);
     if (scrollToBottomOnLoad && scroller) {
       scrollToConversationEnd(scroller);
       scrollToBottomOnLoad = false;
@@ -2308,6 +2333,51 @@
     conversationList.addEventListener("scroll", requestMore, { passive: true });
   }
 
+  // A frame can be rebuilt between dispatch and the provider's receipt.
+  // Persist only draft material, never timers, DOM references or retry actions.
+  let otherComposers = [];
+  const swapComposer = document.getElementById("swapComposer");
+
+  function refreshComposers() {
+    swapComposer.hidden = !otherComposers.length;
+    swapComposer.textContent = t("switchDraft", [otherComposers.length]);
+    swapComposer.setAttribute("aria-label", swapComposer.textContent);
+  }
+
+  function composerSnapshot() {
+    const items = [{ text: promptLine.textContent, images: pendingAttachments,
+      requestId: restoredSend?.text === promptLine.textContent ? restoredSend.requestId : null }, ...otherComposers];
+    if (pendingSend && !pendingSend.annotation) {
+      const { text, images, requestId } = pendingSend;
+      items.push({ text, images, requestId });
+    }
+    return items;
+  }
+
+  function loadComposer({ text, images, requestId }) {
+    promptLine.textContent = text;
+    pendingAttachments = images;
+    restoredSend = requestId ? { requestId, text, conversation: lastSyncedConversationId } : null;
+    renderAttachments();
+    refreshComposers();
+  }
+
+  function restoreComposers(items) {
+    const drafts = items.filter(item => item.text || item.images.length);
+    otherComposers = drafts.slice(1);
+    if (drafts.length) loadComposer(drafts[0]);
+    else refreshComposers();
+  }
+
+  swapComposer.onclick = () => {
+    const next = otherComposers.shift();
+    if (!next) return;
+    const current = composerSnapshot()[0];
+    if (current.text || current.images.length) otherComposers.push(current);
+    loadComposer(next);
+    promptLine.focus();
+  };
+
   function clearSendNotice() {
     document.querySelector('.skin-toast[data-notice="send"]')?.classList.remove("is-visible");
   }
@@ -2319,17 +2389,36 @@
       if (restoredSend.conversation === lastSyncedConversationId && !pendingAttachments.length
         && promptLine.textContent === restoredSend.text) promptLine.textContent = "";
       restoredSend = null;
+      globalThis.ShikiLibrary?.rememberCover();
       if (message.reconciled) notifyHost("send-reconciled", { requestId: message.requestId });
       return;
     }
-    if (!draft || message.requestId !== draft.requestId) return;
+    if (!draft || message.requestId !== draft.requestId) {
+      if (message.ok && otherComposers.some(item => item.requestId === message.requestId)) {
+        if (!draft) clearSendNotice();
+        otherComposers = otherComposers.filter(item => item.requestId !== message.requestId);
+        refreshComposers();
+        globalThis.ShikiLibrary?.rememberCover();
+        if (message.reconciled) notifyHost("send-reconciled", { requestId: message.requestId });
+        return;
+      }
+      if (message.ok && globalThis.ShikiLibrary?.acknowledge(message.requestId)) {
+        if (!draft) clearSendNotice();
+        notifyHost("send-reconciled", { requestId: message.requestId });
+      }
+      return;
+    }
     clearSendNotice();
     pendingSend = null;
     window.clearTimeout(draft.timer);
     promptLine.setAttribute("aria-busy", "false");
     const label = thinkingEl?.querySelector(".doc-thinking-label");
     if (label) label.textContent = t("thinking");
-    if (message.ok && !message.reconciled) return;
+    globalThis.ShikiLibrary?.sendResult(message);
+    if (message.ok && !message.reconciled) {
+      globalThis.ShikiLibrary?.rememberCover();
+      return;
+    }
     optimisticThinkingUntil = 0;
     reflectGenerating(false);
     if (draft.conversation !== lastSyncedConversationId || message.reason === "cancelled") return;
@@ -2340,51 +2429,72 @@
     }
     // A retry that found the original turn only needs to remove its own echo.
     if (message.ok) return;
+    const error = globalThis.ShikiLibrary?.isPublic() ? "checkDocument"
+      : message.reason === "composer-not-found" ? "sendUnavailable" : "sendUnconfirmed";
+    if (draft.annotation) {
+      showToast(t(error), "send");
+      return;
+    }
     // Do not overwrite text or files staged while waiting for a slow host.
     const restore = !promptLine.textContent.trim() && !pendingAttachments.length;
-    if (message.reason === "send-failed" && !draft.images.length) {
-      restoredSend = { requestId: draft.requestId, text: restore ? draft.text : null, conversation: draft.conversation };
+    if (restore && message.reason === "send-failed" && !draft.images.length) {
+      restoredSend = { requestId: draft.requestId, text: draft.text, conversation: draft.conversation };
     }
     if (restore) {
       promptLine.textContent = draft.text;
       pendingAttachments = draft.images;
       renderAttachments();
+    } else {
+      otherComposers.push({ text: draft.text, images: draft.images, requestId: draft.requestId });
+      refreshComposers();
     }
-    showToast(t(message.reason === "composer-not-found" ? "sendUnavailable" : "sendUnconfirmed"), "send");
+    globalThis.ShikiLibrary?.rememberCover();
+    showToast(t(error), "send");
   }
 
-  function submitPrompt() {
-    if (!promptLine) return;
+  function submitPrompt(annotation = "") {
+    if (!promptLine || globalThis.ShikiLibrary?.covered()) return;
     if (pendingSend) return showToast(t("sending"), "send");
     if (chatSettingPending || (currentProvider === "ChatGPT" && pendingModelSelection)) {
       showToast(t("settingPending"));
       return;
     }
-    const text = promptLine.textContent.replace(/\u200B/g, "").trim();
-    const images = pendingAttachments.slice();
+    const text = annotation || promptLine.textContent.replace(/\u200B/g, "").trim();
+    const images = annotation ? [] : pendingAttachments.slice();
     if (!text && !images.length) return;
     clearSendNotice();
     restoredSend = null;
     const requestId = crypto.randomUUID();
     appendMessage("user", text, images);
+    const preparation = globalThis.ShikiLibrary?.sent(requestId, text, !!annotation, renderedMessages.at(-1));
     const timeout = images.length ? 34000 : 9000;
     pendingSend = {
-      requestId, text, images, conversation: lastSyncedConversationId,
+      requestId, text, images, annotation, conversation: lastSyncedConversationId,
       echo: documentContent?.lastElementChild, row: renderedMessages.at(-1),
       timer: window.setTimeout(() => finishSend({ requestId, reason: "send-failed" }), timeout)
     };
     promptLine.setAttribute("aria-busy", "true");
-    promptLine.textContent = "";
-    clearAttachments();
+    if (!annotation) {
+      promptLine.textContent = "";
+      clearAttachments();
+    }
     const label = thinkingEl?.querySelector(".doc-thinking-label");
     if (label) label.textContent = t("sending");
     optimisticThinkingUntil = Date.now() + 6000;
     sawGeneratingSignal = false;
     reflectGenerating(false);
-    notifyHost("submit-prompt", {
-      requestId, text,
-      images: images.map((att) => ({ name: att.name, type: att.type, dataUrl: att.dataUrl }))
-    });
+    // A first comment needs its tab marker before a synchronous provider
+    // navigation. Never dispatch a request cancelled during preparation.
+    const dispatch = () => {
+      if (pendingSend?.requestId !== requestId || pendingSend.conversation !== lastSyncedConversationId) return;
+      notifyHost("submit-prompt", {
+        requestId, text,
+        images: images.map((att) => ({ name: att.name, type: att.type, dataUrl: att.dataUrl }))
+      });
+    };
+    if (preparation) preparation.then(dispatch);
+    else dispatch();
+    return requestId;
   }
 
   function closeMenu(restoreFocus = false) {
@@ -2691,6 +2801,7 @@
     }
 
     if (action === "new-chat") {
+      globalThis.ShikiLibrary?.switching(true);
       flash(control);
       // Focus the composer right away so the new chat feels instant; the host
       // sync will swap in the empty conversation shortly after.
@@ -2885,7 +2996,7 @@
     });
     promptLine.addEventListener("keydown", (event) => {
       // Enter sends; Shift+Enter inserts a newline (chat convention).
-      if (event.key === "Enter" && !event.shiftKey) {
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
         submitPrompt();
       }
@@ -2959,7 +3070,7 @@
   // Clicking blank document space focuses the input and drops the caret at the end.
   if (documentPage && promptLine) {
     documentPage.addEventListener("click", (event) => {
-      if (event.target.closest("[data-action], .document-transcript")) return;
+      if (event.target.closest("button, [data-action], .document-transcript")) return;
       if (String(window.getSelection())) return;
       promptLine.focus();
       const sel = window.getSelection();
@@ -2970,6 +3081,35 @@
       sel.addRange(range);
     });
   }
+
+  // Notes live in the extension frame. Explicit questions use the same
+  // submission and confirmation path as the standard composer.
+  const library = globalThis.ShikiLibrary;
+  library.connect({
+    notifyHost, closeMenu, showToast, submitPrompt, renderDocumentContent, reflectGenerating, finishStartup,
+    refreshLabels() {
+      if (editingId) conversationList.querySelector(".tab-rename-input")?.blur();
+      lastConversationRenderKey = "";
+      lastSelectedConversationKey = "";
+      selectConversation(conversations.find((item) => item.id === activeConversationId)
+        || { id: activeConversationId, title: library.currentTitle() }, { silent: true });
+    },
+    resumeDocument() {
+      pendingSwitchId = "";
+      notifyHost("ready");
+    },
+    resetDraft() {
+      if (pendingSend) finishSend({ requestId: pendingSend.requestId, reason: "cancelled" });
+      clearAttachments();
+      promptLine.textContent = "";
+      otherComposers = [];
+      refreshComposers();
+    },
+    renderedRows: () => renderedMessages,
+    conversationIds: () => conversations.map(item => item.id),
+    composerSnapshot, restoreComposers,
+    provider: () => currentProvider
+  });
 
   window.selectConversation = selectConversation;
   window.renderConversations = renderConversations;
@@ -2994,6 +3134,10 @@
     }
     if (message.type === "host-state") {
       applyHostState(message.state);
+    } else if (message.type === "refresh-title" && globalThis.ShikiLibrary) {
+      globalThis.ShikiLibrary.refreshTitle();
+    } else if (message.type === "privacy-key" && globalThis.ShikiLibrary) {
+      globalThis.ShikiLibrary.toggleCover();
     } else if (message.type === "images-result") {
       applyImageBatch(message);
     } else if (message.type === "conversation-switch") {
@@ -3071,7 +3215,7 @@
           if (changes[CAPABILITIES_KEY]) applyDetectedCapabilities(changes[CAPABILITIES_KEY].newValue);
           return;
         }
-        for (const key of [PINNED_KEY, HIDDEN_KEY, ALIAS_KEY]) {
+        for (const key of [PINNED_KEY, HIDDEN_KEY, ALIAS_KEY, LIBRARY_ALIAS_KEY]) {
           if (!changes[key] || sidebarWrites.has(key)) continue;
           setSidebarValue(key, changes[key].newValue);
           renderConversations();

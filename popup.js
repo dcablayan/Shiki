@@ -69,6 +69,7 @@ const dModel = document.getElementById("dModel");
 const dControls = document.getElementById("dControls");
 const planExplain = document.getElementById("planExplain");
 const cacheNote = document.getElementById("cacheNote");
+const libraryToggle = document.getElementById("libraryToggle");
 const formattingButton = document.getElementById("formatting");
 const imageControlButton = document.getElementById("imageControl");
 const tierButtons = Array.from(document.querySelectorAll("button[data-provider]"));
@@ -359,6 +360,7 @@ function sanitizeCapabilities(capabilities) {
 // Keep one snapshot for the lifetime of this popup. Storage events refresh
 // the last confirmed values across windows without another round of reads.
 const preferenceDefaults = {
+  shikiLibrary: false,
   [STORAGE_KEY]: true, [RICH_KEY]: true, [IMAGE_CONTROL_KEY]: "composer",
   [TIERS_KEY]: null, [LEGACY_CHATGPT_PRO_KEY]: false, [PLAN_MODE_KEY]: {}, [PROFILE_KEY]: ""
 };
@@ -435,6 +437,12 @@ bindPreference([formattingButton], [RICH_KEY], (values) => reflectFormatting(val
   const on = values[RICH_KEY] === false;
   return { values: { [RICH_KEY]: on }, message: t(on ? "richFormattingOn" : "richFormattingOff") };
 });
+if (libraryToggle) bindPreference([libraryToggle], ["shikiLibrary"], ({ shikiLibrary }) => {
+  libraryToggle.setAttribute("aria-checked", String(shikiLibrary));
+  libraryToggle.textContent = t(shikiLibrary ? "on" : "off");
+}, ({ shikiLibrary }) => ({
+  values: { shikiLibrary: !shikiLibrary }, message: t("libraryMode") + " · " + t(shikiLibrary ? "off" : "on")
+}));
 bindPreference([imageControlButton], [IMAGE_CONTROL_KEY], (values) => reflectImageControl(values[IMAGE_CONTROL_KEY]), (values) => {
   const next = normalizeImageControl(values[IMAGE_CONTROL_KEY]) === "insert" ? "composer" : "insert";
   return { values: { [IMAGE_CONTROL_KEY]: next }, message: t(next === "insert" ? "useInsertImages" : "imageButtonComposer") };

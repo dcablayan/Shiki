@@ -496,5 +496,179 @@
   },
   "openSettingsFailed": {
     "message": "브라우저 도구 모음의 확장 프로그램 아이콘에서 Shiki를 여세요."
+  },
+  "libraryMode": {
+    "message": "도서관 모드"
+  },
+  "library": {
+    "message": "도서관"
+  },
+  "notes": {
+    "message": "메모"
+  },
+  "notesOnly": {
+    "message": "메모만 표시"
+  },
+  "smaller": {
+    "message": "글자 작게"
+  },
+  "larger": {
+    "message": "글자 크게"
+  },
+  "addComment": {
+    "message": "댓글 추가"
+  },
+  "personalNotes": {
+    "message": "개인 메모"
+  },
+  "notesHint": {
+    "message": "여기에 메모를 작성하세요…"
+  },
+  "workspaceStyle": {
+    "message": "작업 공간 스타일"
+  },
+  "documents": {
+    "message": "문서"
+  },
+  "notebook": {
+    "message": "공책"
+  },
+  "reader": {
+    "message": "읽기"
+  },
+  "spreadsheet": {
+    "message": "스프레드시트"
+  },
+  "editor": {
+    "message": "편집기"
+  },
+  "replyDisplay": {
+    "message": "답변 표시"
+  },
+  "liveText": {
+    "message": "실시간"
+  },
+  "instant": {
+    "message": "완료 시 한 번에"
+  },
+  "paragraph": {
+    "message": "문단별"
+  },
+  "manual": {
+    "message": "수동"
+  },
+  "foldQuestions": {
+    "message": "질문 접기"
+  },
+  "marginOnly": {
+    "message": "댓글로 질문하기"
+  },
+  "privateTitle": {
+    "message": "비공개 탭 제목"
+  },
+  "untitled": {
+    "message": "제목 없는 문서"
+  },
+  "documentTitle": {
+    "message": "문서 제목"
+  },
+  "readingBand": {
+    "message": "읽기 창"
+  },
+  "windowSize": {
+    "message": "높이"
+  },
+  "blur": {
+    "message": "흐림"
+  },
+  "reveal": {
+    "message": "표시 방법"
+  },
+  "followPointer": {
+    "message": "포인터 따라가기"
+  },
+  "onClick": {
+    "message": "클릭할 때"
+  },
+  "center": {
+    "message": "가운데"
+  },
+  "notesShortcut": {
+    "message": "메모 전용 단축키"
+  },
+  "askSelection": {
+    "message": "질문"
+  },
+  "saveSelection": {
+    "message": "메모에 추가"
+  },
+  "askHint": {
+    "message": "질문을 입력하세요…"
+  },
+  "question": {
+    "message": "질문"
+  },
+  "documentNumber": {
+    "message": "문서 $1"
+  },
+  "noDocuments": {
+    "message": "문서 없음"
+  },
+  "reloadDocument": {
+    "message": "문서 새로고침"
+  },
+  "savedLocally": {
+    "message": "로컬 저장됨"
+  },
+  "notSaved": {
+    "message": "저장 안 됨"
+  },
+  "newDocument": {
+    "message": "새 문서"
+  },
+  "searchDocuments": {
+    "message": "문서 검색"
+  },
+  "switchFailed": {
+    "message": "문서를 열 수 없습니다."
+  },
+  "localOnly": {
+    "message": "이 기기에만"
+  },
+  "hideQuestion": {
+    "message": "질문 숨기기"
+  },
+  "showQuestion": {
+    "message": "질문 보기"
+  },
+  "hideAnswer": {
+    "message": "답변 숨기기"
+  },
+  "showAnswer": {
+    "message": "답변 보기"
+  },
+  "sendTo": {
+    "message": "$1에 보내기"
+  },
+  "sendQuestion": {
+    "message": "질문 보내기"
+  },
+  "sendExcerpt": {
+    "message": "인용문과 함께 보내기"
+  },
+  "recoverNotes": {
+    "message": "이전 메모 복원"
+  },
+  "instantHint": {
+    "message": "완료 여부가 불확실하면 답변 보기를 선택해 읽으세요."
+  },
+  "checkDocument": {
+    "message": "전송을 확인할 수 없습니다. 다시 시도하기 전에 문서를 확인하세요."
+  },
+  "switchDraft": {
+    "message": "초안 전환 ($1)"
+  },
+  "inThisTab": {
+    "message": "이 탭에서만"
   }
 }
